@@ -186,8 +186,17 @@ await foto(p, "05-atendimento", true);
 assert.equal(await p.locator('a[href="#/reportar"]').count(), 0, "aba de reporte removida");
 assert.equal(await p.getByRole("button", { name: /REPORTAR VEÍCULO/ }).count(), 0);
 await p.locator('a[href="#/dashboard"]').first().click();
-await p.locator(".dash-painel .marcador").first().waitFor();
-assert.match(await p.locator(".dash-info").innerText(), /Por atendente[\s\S]*Por filial[\s\S]*Últimos reports[\s\S]*eixo traseiro/i);
+await p.locator(".dash-mapa-fim .marcador").first().waitFor();
+const indTxt = await p.locator(".ind-kpis").innerText();
+for (const t of [/Disponibilidade da frota agora/i, /Disponibilidade em 30 dias/i, /Equipe disponível/i, /Índice de falha/i, /Repetibilidade/i]) assert.match(indTxt, t);
+const painTxt = await p.locator(".ind-paineis").innerText();
+for (const t of [/Disponibilidade por filial/i, /Disponibilidade por placa/i, /Carros com mais quebras[\s\S]*↻/i, /Filiais mais recorrentes/i, /Problemas mais recorrentes/i, /Consultores que mais atuam/i]) assert.match(painTxt, t);
+// ordem da página: indicadores → rankings → operação → mapa no fim
+const ordem = await p.evaluate(() => [".ind-kpis", ".ind-paineis", ".grade-cards", ".dash-mapa-fim"].map((q) => document.querySelector(q).getBoundingClientRect().top + scrollY));
+assert.deepEqual([...ordem].sort((x, y) => x - y), ordem, "mapa no fim da página");
+await p.getByRole("button", { name: "90 dias" }).click();
+assert.match(await p.locator(".ind-kpis").innerText(), /Disponibilidade em 90 dias/i);
+await p.getByRole("button", { name: "30 dias" }).click();
 const cardAberto = p.locator(".grade-cards .card-veiculo", { has: p.locator(".cv-fase.atual", { hasText: "Aberto" }) }).first();
 const placaFase = await cardAberto.getAttribute("data-placa");
 await cardAberto.locator(".cv-fase", { hasText: "Em serviço" }).click();
@@ -200,7 +209,7 @@ await foto(p, "06-status-card");
 await cardDepois.click();
 await p.locator(".linha-tempo, .timeline, .detalhe-grade").first().waitFor();
 assert.match(await p.locator("body").innerText(), /Status alterado no card para "Em serviço": prestador chegou/);
-ok(`status no card: ${placaFase} passou de Aberto para Em serviço e ficou na linha do tempo; sem aba de reporte`);
+ok(`dashboard de gestão (disponibilidade, falha, repetibilidade, rankings, mapa no fim) e status no card: ${placaFase} Aberto → Em serviço na linha do tempo`);
 await p.locator('a[href="#/dashboard"]').first().click();
 
 // financeiro: liberou → solicitar pagamento no card → aparece no Financeiro → pago vira custo

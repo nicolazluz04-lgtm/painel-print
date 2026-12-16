@@ -200,3 +200,42 @@ describe("financeiro", () => {
     expect(podeAbrirChamado(us("financeiro"), "f1")).toBe(false);
   });
 });
+
+import { calcularIndicadores, ehRepeticao } from "../lib/indicadores";
+describe("indicadores do dashboard", () => {
+  const agoraI = new Date("2026-06-30T12:00:00Z");
+  const h = (horas: number) => new Date(agoraI.getTime() - horas * 3_600_000).toISOString();
+  const v = (placa: string, filial: string) => ({ id: placa, placa, marca_id: null, modelo_id: null, ano: null, tipo_veiculo_id: null, filial_id: filial, km: null, motorista_id: null, situacao: "ativo" as const });
+  const base = { filiais: [{ id: "f1", nome: "F1", cidade: "F1", uf: "", telefone: "", lat: null, lng: null, ativo: true }, { id: "f2", nome: "F2", cidade: "F2", uf: "", telefone: "", lat: null, lng: null, ativo: true }],
+    usuarios: [], tipos_ocorrencia: [{ id: "o1", nome: "Pneu", ativo: true }] } as never;
+  it("disponibilidade, índice de falha e repetibilidade", () => {
+    const veiculos = [v("AAA1A11", "f1"), v("BBB1B11", "f1"), v("CCC1C11", "f2"), v("DDD1D11", "f2")];
+    const chamados = [
+      chamado({ id: "a", placa: "AAA1A11", filial_id: "f1", etapa: "encerrado", aberto_em: h(240), liberado_em: h(216), tipo_ocorrencia_id: "o1" }), // 24 h parado
+      chamado({ id: "b", placa: "AAA1A11", filial_id: "f1", etapa: "execucao", aberto_em: h(24), tipo_ocorrencia_id: "o1" }), // repetição em 10 dias, parado agora
+      chamado({ id: "c", placa: "CCC1C11", filial_id: "f2", etapa: "liberado", aberto_em: h(10), liberado_em: h(6), tipo_ocorrencia_id: "o1" }),
+    ];
+    const i = calcularIndicadores({ ...(base as object), veiculos, chamados } as never, { agora: agoraI, dias: 30 });
+    expect(i.frota).toBe(4);
+    expect(i.paradosAgora).toBe(1);
+    expect(i.dispAgora).toBeCloseTo(0.75);
+    expect(i.dispPeriodo).toBeCloseTo(1 - (24 + 24 + 4) / (4 * 720), 5);
+    expect(i.chamadosPeriodo).toBe(3);
+    expect(i.indiceFalha).toBeCloseTo(75);
+    expect(i.repetidos).toBe(1);
+    expect(i.repetibilidade).toBeCloseTo(1 / 3);
+    expect(i.placasReincidentes).toBe(1);
+    expect(i.maisQuebras[0]).toMatchObject({ nome: "AAA1A11", valor: 2, repetido: true });
+    expect(i.dispFilial[0].id).toBe("f1");
+    expect(ehRepeticao(chamados[0], chamados)).toBe(false);
+    const soF2 = calcularIndicadores({ ...(base as object), veiculos, chamados } as never, { agora: agoraI, dias: 30, filial: "f2" });
+    expect(soF2.frota).toBe(2);
+    expect(soF2.chamadosPeriodo).toBe(1);
+  });
+  it("dados de exemplo têm histórico com repetição", () => {
+    const i = calcularIndicadores(dadosDeExemplo(agora), { agora, dias: 90 });
+    expect(i.chamadosPeriodo).toBeGreaterThan(40);
+    expect(i.repetibilidade).toBeGreaterThan(0);
+    expect(i.consultores[0].valor).toBeGreaterThan(0);
+  });
+});

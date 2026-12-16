@@ -569,3 +569,33 @@ button.kpi:hover { border-color: var(--primaria-2); }
 @media (max-width: 760px) { .pg-card { grid-template-columns: 1fr; } .pg-veiculo { border-right: 0; border-bottom: 1px solid var(--borda); padding: 0 0 10px; } .kpis-fin { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pg-acoes { grid-template-columns: 1fr; } }
 .pg-forma input[type="radio"] { width: 18px; height: 18px; min-height: 0; flex: none; margin: 0; accent-color: var(--print-verde); }
 .cv-fase { font-size: 9.5px; padding: 4px 1px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+
+/* ── Dashboard de gestão: indicadores no topo, rankings, operação e mapa no fim ── */
+.ind-controles { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.seg { min-height: 34px; padding: 0 12px; border: 1px solid var(--borda-forte); background: #fff; border-radius: 8px; font-weight: 700; cursor: pointer; color: var(--texto-2); }
+.seg.ativo { background: var(--print-verde); border-color: var(--print-verde); color: #fff; }
+.ind-controles select { min-height: 34px; border: 1px solid var(--borda-forte); border-radius: 8px; padding: 0 8px; background: #fff; }
+.ind-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 4px 0 12px; }
+.ind-tile { background: var(--superficie); border: 1px solid var(--borda); border-top: 4px solid var(--print-verde); border-radius: var(--raio); padding: 12px 14px; display: grid; gap: 4px; box-shadow: var(--sombra); align-content: start; }
+.ind-tile.tom-medio { border-top-color: var(--n-atencao); }
+.ind-tile.tom-ruim { border-top-color: var(--n-critico); }
+.ind-rotulo { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--texto-2); }
+.ind-valor { font-size: 30px; font-weight: 800; letter-spacing: -.02em; color: var(--texto); font-variant-numeric: tabular-nums; line-height: 1.1; display: flex; align-items: baseline; gap: 8px; }
+.ind-selo { font-size: 12px; }
+.tom-bom .ind-selo { color: var(--print-verde); }
+.tom-medio .ind-selo { color: var(--n-atencao); }
+.tom-ruim .ind-selo { color: var(--n-critico); }
+.ind-sub { font-size: 12px; color: var(--texto-3); }
+.ind-paineis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.ind-painel h2 { margin-bottom: 0; }
+.ind-painel > small { display: block; margin-bottom: 8px; font-size: 11.5px; }
+.ind-linha { display: grid; grid-template-columns: 130px 1fr 64px; align-items: center; gap: 2px 8px; padding: 3px 2px; border-radius: 5px; }
+.ind-linha:hover { background: var(--superficie-2); }
+.ind-extra { grid-column: 1 / -1; font-size: 11px; color: var(--texto-3); margin-top: -2px; }
+.secao-operacao { border-top: 1px solid var(--borda); padding-top: 14px; margin-top: 4px; flex-wrap: wrap; gap: 8px; }
+.dash-mapa-fim { margin-top: 18px; }
+.dash-mapa-fim .dash-mapa-area { height: 520px; max-height: none; position: relative; }
+.dash-mapa.dash-mapa-fim { position: static; }
+@media (max-width: 1280px) { .ind-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1024px) { .ind-paineis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .ind-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ind-valor { font-size: 22px; } .ind-paineis { grid-template-columns: 1fr; } .dash-mapa-fim .dash-mapa-area { height: 360px; } .ind-linha { grid-template-columns: 110px 1fr 56px; } }

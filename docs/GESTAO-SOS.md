@@ -44,6 +44,17 @@ Navegador (computador ou celular)
 
 A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS de `101_sos_schema.sql` e `103_sos_financeiro.sql` (banco).
 
+## Dashboard
+
+De cima para baixo: **indicadores de gestão** (período 7/30/90 dias e filial), **rankings**, **operação agora** (contadores, filtros e cards) e o **mapa operacional no fim**.
+Cálculos em `sos-app/src/lib/indicadores.ts`:
+- Disponibilidade da frota agora = veículos sem chamado em andamento ÷ frota ativa.
+- Disponibilidade no período = 1 − horas paradas (abertura até liberação) ÷ (frota × horas do período); também por filial e por placa.
+- Equipe disponível = consultores sem atendimento em andamento.
+- Índice de falha = chamados no período por 100 veículos.
+- Repetibilidade de falha = chamados cuja placa teve outro chamado nos 30 dias anteriores ÷ chamados do período.
+- Rankings: carros com mais quebras (↻ = repetição), filiais e problemas mais recorrentes, consultores que mais atuam (com atendimentos em andamento e tempo médio até liberar).
+
 ## Cards: status passo a passo, Report e pagamento
 
 - **Status no card**: Aberto → Aguardando prestador → Em serviço → Liberado. Cada botão grava uma etapa na linha do tempo

@@ -170,6 +170,41 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     }
   });
 
+  // Histórico fictício dos últimos 90 dias (chamados já encerrados), para os indicadores do dashboard:
+  // alguns veículos quebram mais de uma vez (repetibilidade) e algumas filiais e problemas se repetem mais.
+  const historico: { vi: number; dias: number; horas: number; oc: number; at: number }[] = [];
+  const reincidentes = [0, 0, 0, 5, 5, 7, 7, 7, 7, 12, 12, 3, 3];
+  for (let k = 0; k < 42; k++) {
+    const vi = k < reincidentes.length ? reincidentes[k] : 22 + Math.floor(r() * 14);
+    historico.push({ vi, dias: 7 + Math.floor(r() * 83), horas: 2 + Math.floor(r() * (k % 5 === 0 ? 40 : 12)),
+      oc: [0, 0, 0, 1, 1, 2, 3, 0, 4, 1][k % 10] % ocorr.length, at: [0, 0, 1, 0, 2, 3, 0, 1, 4, 0][k % 10] % atendentes.length });
+  }
+  historico.sort((a, b) => b.dias - a.dias).forEach((h, k) => {
+    const v = veiculos[h.vi];
+    const mot = motoristas.find((m) => m.id === v.motorista_id)!;
+    const resp = atendentes[h.at];
+    const aberto = minAtras(h.dias * 1440 + (k % 7) * 60);
+    const liberado = new Date(Date.parse(aberto) + h.horas * 3_600_000).toISOString();
+    const encerrado = new Date(Date.parse(liberado) + 3_600_000).toISOString();
+    const id = `ch-h${k + 1}`;
+    chamados.push({
+      id, numero: 901 + k, veiculo_id: v.id, placa: v.placa, filial_id: v.filial_id, motorista_nome: mot.nome, motorista_telefone: mot.telefone,
+      tipo_veiculo_id: v.tipo_veiculo_id, km: v.km, local_descricao: pick(locais), lat: null, lng: null, tipo_ocorrencia_id: ocorr[h.oc],
+      descricao: problemas[(h.oc * 3 + k) % problemas.length], aberto_em: aberto, aberto_por: "us-ana", atendente_id: resp.id, prioridade: "media",
+      etapa: "encerrado", ultima_valida_em: encerrado, espera_ate: null, espera_motivo: null, liberado_em: liberado, encerrado_em: encerrado, demo: true,
+    });
+    atualizacoes.push(
+      { id: `at-h${k + 1}-0`, chamado_id: id, tipo: "etapa", etapa: "aberto", descricao: "Chamado aberto (histórico de exemplo).", usuario_id: "us-ana", usuario_nome: "Ana (Supervisora)",
+        criado_em: aberto, lat: null, lng: null, valida: true, corrige_id: null, espera_ate: null, atendente_id: null },
+      { id: `at-h${k + 1}-1`, chamado_id: id, tipo: "atribuicao", etapa: null, descricao: `Responsável: ${resp.nome}`, usuario_id: "us-ana", usuario_nome: "Ana (Supervisora)",
+        criado_em: aberto, lat: null, lng: null, valida: true, corrige_id: null, espera_ate: null, atendente_id: resp.id },
+      { id: `at-h${k + 1}-2`, chamado_id: id, tipo: "etapa", etapa: "liberado", descricao: textos.liberado!, usuario_id: resp.id, usuario_nome: resp.nome,
+        criado_em: liberado, lat: null, lng: null, valida: true, corrige_id: null, espera_ate: null, atendente_id: null },
+      { id: `at-h${k + 1}-3`, chamado_id: id, tipo: "etapa", etapa: "encerrado", descricao: textos.encerrado!, usuario_id: "us-ana", usuario_nome: "Ana (Supervisora)",
+        criado_em: encerrado, lat: null, lng: null, valida: true, corrige_id: null, espera_ate: null, atendente_id: null },
+    );
+  });
+
   // Reincidência: alguns veículos com reportes anteriores.
   const reportes = [0, 0, 3, 5, 5, 5].map((vi, k) => ({
     id: `re-${k + 1}`, veiculo_id: veiculos[vi].id, placa: veiculos[vi].placa, usuario_id: "us-filial-cps", usuario_nome: "Filial Campinas",

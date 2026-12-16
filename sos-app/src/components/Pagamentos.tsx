@@ -79,7 +79,8 @@ export function ModalSolicitarPagamento({ c, aoFechar }: { c: Chamado; aoFechar:
 }
 
 export function ModalDecisao({ p, acao, aoFechar }: { p: Pagamento; acao: AcaoPagamento; aoFechar: () => void }) {
-  const { decidirPagamento, avisar, eu } = useSOS();
+  const { decidirPagamento, avisar, eu, dados } = useSOS();
+  const os = dados.chamados.find((c) => c.id === p.chamado_id)?.numero;
   const hoje = new Date().toISOString().slice(0, 10);
   const [motivo, setMotivo] = useState("");
   const [arquivos, setArquivos] = useState<File[]>([]);
@@ -105,7 +106,7 @@ export function ModalDecisao({ p, acao, aoFechar }: { p: Pagamento; acao: AcaoPa
       <div className="pg-conf">
         <div><span className="sub">Prestador</span><strong>{p.prestador_nome}</strong></div>
         <div><span className="sub">Valor</span><strong className="pg-conf-valor">{moeda(p.valor)}</strong></div>
-        <div><span className="sub">Placa · O.S.</span><strong className="mono">{formatarPlaca(p.placa)}</strong></div>
+        <div><span className="sub">Placa · O.S.</span><strong className="mono">{formatarPlaca(p.placa)}{os ? ` · #${os}` : ""}</strong></div>
         <div><span className="sub">Forma</span><strong>{p.faturado ? `Faturado${p.nota_fiscal ? ` · ${p.nota_fiscal}` : ""}` : `PIX ${p.pix_tipo ? NOME_PIX[p.pix_tipo] : ""}: ${p.pix_chave}`}</strong></div>
       </div>
       {pagar && <>

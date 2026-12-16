@@ -1,4 +1,4 @@
-// Mapa operacional (item 5): Leaflet + mapa base OpenStreetMap (estilo CARTO Voyager).
+// Mapa operacional (item 5): Leaflet + mapa de ruas (Esri por padrão, configurável).
 // Marcador na cor do atendente, com a placa; o alerta aparece como selo separado no marcador.
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -6,6 +6,12 @@ import { useEffect, useRef } from "react";
 import { corTexto } from "../lib/formato";
 import type { ChamadoVisao } from "../lib/visao";
 
+// Mapa de ruas da Esri (sem chave de API). Para usar outro (Mapbox, Google, OSM), defina MAPA_URL e
+// MAPA_ATRIBUICAO em config.js.
+const MAPA_PADRAO = {
+  url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+  atribuicao: "Mapa &copy; Esri, HERE, Garmin, &copy; OpenStreetMap",
+};
 const BRASIL: L.LatLngBoundsExpression = [[-33.7, -73.9], [5.3, -34.8]];
 
 export function MapaOperacional({ itens, selecionado, aoSelecionar, altura = 420 }:
@@ -19,10 +25,12 @@ export function MapaOperacional({ itens, selecionado, aoSelecionar, altura = 420
   useEffect(() => {
     if (!div.current || mapa.current) return;
     const m = L.map(div.current, { zoomControl: true, attributionControl: true, minZoom: 3 }).fitBounds(BRASIL);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd", maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    }).addTo(m);
+    const cfg = window.SOS_CONFIG ?? {};
+    L.tileLayer(cfg.MAPA_URL || MAPA_PADRAO.url, { maxZoom: 19, attribution: cfg.MAPA_ATRIBUICAO || MAPA_PADRAO.atribuicao }).addTo(m);
+    // Afastado (zoom < 8), os marcadores ficam compactos para não se sobreporem; a placa aparece ao aproximar.
+    const zoomClasse = () => div.current?.classList.toggle("zoom-baixo", m.getZoom() < 8);
+    m.on("zoomend", zoomClasse);
+    zoomClasse();
     camada.current = L.layerGroup().addTo(m);
     m.on("click", () => aoSelecionar(null));
     m.on("dragstart zoomstart", (e) => { if ((e as unknown as { originalEvent?: Event }).originalEvent) mexeu.current = true; });

@@ -18,7 +18,7 @@ async function novaPagina(opts = { viewport: { width: 1440, height: 900 } }) {
   const ctx = await browser.newContext({ ...opts, permissions: ["geolocation"], geolocation: { latitude: -22.91, longitude: -47.06 } });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => erros.push(String(e)));
-  p.on("console", (m) => { if (m.type() === "error" && !/tile|cartocdn|ERR_|Failed to load resource/i.test(m.text())) erros.push(m.text()); });
+  p.on("console", (m) => { if (m.type() === "error" && !/tile|ERR_|Failed to load resource/i.test(m.text())) erros.push(m.text()); });
   return p;
 }
 async function foto(p, nome, cheia = false) { if (SAIDA) await p.screenshot({ path: `${SAIDA}/${nome}.png`, fullPage: cheia }); }
@@ -66,6 +66,26 @@ await p.getByLabel("Placa").first().fill("DEM0A10");
 assert.equal(await p.locator(".grade-cards .card-veiculo").count(), 1);
 await p.getByRole("button", { name: /Limpar filtros/ }).click();
 ok(`filtros: críticos, atendente (${doCarlos} do Carlos, todos azuis), placa`);
+
+// reporte rápido pelo card (pop-up), gravado com o nome de quem está logado
+const cardRep = p.locator(".grade-cards .card-veiculo").first();
+const placaRep = await cardRep.getAttribute("data-placa");
+await cardRep.locator(".cv-btn-reporte").click();
+assert.ok(!(await p.evaluate(() => location.hash)).includes("chamados/"), "botão do card não abre o chamado");
+const modalRep = p.locator(".modal");
+assert.match(await modalRep.locator(".rr-autor").innerText(), /Ana/);
+await modalRep.getByLabel("Texto do reporte").fill("Motorista avisou barulho no eixo traseiro — teste e2e");
+await foto(p, "02b-reporte-card");
+await modalRep.getByRole("button", { name: "Registrar reporte" }).click();
+await modalRep.locator(".rr-lista li", { hasText: "barulho no eixo traseiro" }).waitFor();
+assert.match(await modalRep.locator(".rr-lista li").first().innerText(), /Ana[\s\S]*barulho no eixo traseiro/);
+await foto(p, "02c-reporte-card-salvo");
+await modalRep.getByRole("button", { name: "Fechar" }).last().click();
+assert.ok(await p.locator(`.card-veiculo[data-placa="${placaRep}"] .cv-qtd`).count(), "card mostra contador de reportes");
+const salvoRep = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v1")).reportes.find((r) => r.descricao.includes("eixo traseiro")));
+assert.equal(salvoRep.usuario_nome.split(" ")[0], "Ana");
+assert.equal(salvoRep.placa, placaRep);
+ok(`reporte pelo card: pop-up grava texto com nome (${salvoRep.usuario_nome}) e data na placa ${placaRep}`);
 
 // mapa
 await p.locator('a[href="#/mapa"]').first().click();

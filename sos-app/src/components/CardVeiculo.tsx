@@ -8,12 +8,19 @@ import type { ChamadoVisao } from "../lib/visao";
 import { PillAlerta } from "./ui";
 import { VehicleIcon } from "./VehicleIcon";
 import { formatarPlaca } from "../domain/regras";
+import { useState } from "react";
+import { useSOS } from "../data/store";
+import { ModalReporteRapido } from "./ModalReporteRapido";
 
 export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: string) => void }) {
   const { c, mon } = v;
   const parado = mon.nivel === "alerta" || mon.nivel === "critico";
+  const { dados } = useSOS();
+  const [reportando, setReportando] = useState(false);
+  const qtdReportes = dados.reportes.filter((r) => r.placa === c.placa).length;
   return (
-    <button className={`card-veiculo nivel-${mon.nivel}${parado ? " parado" : ""}`} style={{ "--cor-atendente": v.cor } as React.CSSProperties}
+    <>
+    <div role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoAbrir(c.id); } }} className={`card-veiculo nivel-${mon.nivel}${parado ? " parado" : ""}`} style={{ "--cor-atendente": v.cor } as React.CSSProperties}
       onClick={() => aoAbrir(c.id)} aria-label={`Chamado ${c.numero}, placa ${c.placa}, ${mon.nivel}`} data-placa={c.placa}>
       <div className="cv-topo">
         <span className="cv-placa">{formatarPlaca(c.placa)}</span>
@@ -38,7 +45,15 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
           {mon.nivel === "liberado" ? "✓ liberado" : mon.emEsperaJustificada ? "⏸ espera justificada" : `↻ ${formatarDuracao(mon.minutosSemAtualizacao)} sem atualização`}
         </span>
       </div>
-      {c.demo && <span className="cv-demo" title="Dado fictício de demonstração">EXEMPLO</span>}
-    </button>
+      <div className="cv-acoes">
+        <button type="button" className="cv-btn-reporte" onClick={(e) => { e.stopPropagation(); setReportando(true); }}
+          title="Escrever um reporte sobre esta placa" aria-label={`Reportar placa ${c.placa}`}>
+          ✎ Reportar{qtdReportes > 0 && <span className="cv-qtd">{qtdReportes}</span>}
+        </button>
+        {c.demo && <span className="cv-demo" title="Dado fictício de demonstração">EXEMPLO</span>}
+      </div>
+    </div>
+    {reportando && <ModalReporteRapido c={c} aoFechar={() => setReportando(false)} />}
+    </>
   );
 }

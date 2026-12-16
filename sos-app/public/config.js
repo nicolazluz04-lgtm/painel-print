@@ -5,5 +5,8 @@ window.SOS_CONFIG = {
   SUPABASE_URL: "",
   SUPABASE_ANON_KEY: "",
   // Permite entrar no modo demonstração mesmo com o Supabase configurado (útil para treinamento).
-  PERMITIR_DEMO: true
+  PERMITIR_DEMO: true,
+  // Opcional: outro mapa de fundo (padrão: ruas da Esri). Ex.: Mapbox/Google com a chave da empresa.
+  MAPA_URL: "",
+  MAPA_ATRIBUICAO: ""
 };

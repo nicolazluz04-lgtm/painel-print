@@ -5,7 +5,7 @@ import type { NovaAtualizacao } from "../domain/regras";
 import { CONFIG_PADRAO, type Chamado, type Colecao, type Config, type Dados, type Usuario } from "../domain/tipos";
 import { novoId, type Armazenamento, type NovoChamado } from "./armazenamento";
 
-declare global { interface Window { SOS_CONFIG?: { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: string; PERMITIR_DEMO?: boolean } } }
+declare global { interface Window { SOS_CONFIG?: { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: string; PERMITIR_DEMO?: boolean; MAPA_URL?: string; MAPA_ATRIBUICAO?: string } } }
 
 export function supabaseConfigurado() {
   const c = window.SOS_CONFIG;

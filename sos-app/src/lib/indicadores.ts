@@ -26,6 +26,10 @@ export interface Indicadores {
   filiais: Ranking[];
   problemas: Ranking[];
   consultores: (Ranking & { ativos: number; mediaH: number | null })[];
+  /** Um ponto por dia do período: chamados abertos e disponibilidade da frota no dia. */
+  serie: { dia: string; rotulo: string; chamados: number; disp: number }[];
+  /** Problemas: os 5 maiores + "Outros". */
+  problemasFatias: Ranking[];
 }
 
 const ativo = (c: Chamado) => c.etapa !== "liberado" && c.etapa !== "encerrado" && c.etapa !== "cancelado";
@@ -85,7 +89,22 @@ export function calcularIndicadores(d: Pick<Dados, "chamados" | "veiculos" | "fi
     return { id: u.id, nome: u.nome, cor: u.cor, valor: meus.length, ativos: todos.filter((c) => ativo(c) && c.atendente_id === u.id).length, mediaH: media(meus.filter((c) => c.liberado_em)) };
   }).sort((a, b) => b.valor - a.valor);
 
+  const serie: Indicadores["serie"] = [];
+  const placasArr = naJanela.filter((c) => placasFrota.has(c.placa));
+  for (let k = opts.dias - 1; k >= 0; k--) {
+    const f = fim - k * 86_400_000, i0 = f - 86_400_000;
+    const dt = new Date(f);
+    serie.push({
+      dia: dt.toISOString().slice(0, 10), rotulo: dt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
+      chamados: abertosNoPeriodo.filter((c) => { const t = Date.parse(c.aberto_em); return t > i0 && t <= f; }).length,
+      disp: placasFrota.size ? 1 - horasParado(placasArr, i0, f) / (frota * 24) : 1,
+    });
+  }
+  const probs = [...contar(abertosNoPeriodo, (c) => c.tipo_ocorrencia_id)].map(([id, n]) => ({ id, nome: d.tipos_ocorrencia.find((t) => t.id === id)?.nome ?? "—", valor: n })).sort((a, b) => b.valor - a.valor);
+  const problemasFatias = probs.length > 6 ? [...probs.slice(0, 5), { id: "_outros", nome: "Outros tipos", valor: probs.slice(5).reduce((s, x) => s + x.valor, 0) }] : probs;
+
   return {
+    serie, problemasFatias,
     dias: opts.dias, frota: placasFrota.size, paradosAgora,
     dispAgora: placasFrota.size ? 1 - paradosAgora / frota : 1,
     dispPeriodo: placasFrota.size ? 1 - horasParadas / (frota * janelaH) : 1,

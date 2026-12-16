@@ -1,11 +1,12 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { BarraFiltros } from "../components/BarraFiltros";
 import { CardVeiculo } from "../components/CardVeiculo";
 import { MapaOperacional } from "../components/MapaOperacional";
 import { PainelMapa } from "../components/PainelMapa";
 import { Bolinha, Vazio } from "../components/ui";
 import { chamadoAberto, formatarPlaca } from "../domain/regras";
-import { calcularIndicadores, JANELA_REPETICAO_DIAS, type Ranking } from "../lib/indicadores";
+import { calcularIndicadores, JANELA_REPETICAO_DIAS } from "../lib/indicadores";
+import { Area, BarrasH, Colunas, Medidor, Rosca } from "../components/graficos";
 import { useChamadosVisiveis } from "../data/store";
 import { useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
@@ -76,21 +77,42 @@ export function Dashboard() {
       </div>
 
       <section className="ind-kpis" aria-label="Indicadores de gestão">
-        <Tile rotulo="Disponibilidade da frota agora" valor={pct(ind.dispAgora)} sub={`${ind.frota - ind.paradosAgora} de ${ind.frota} veículos rodando · ${ind.paradosAgora} parados`} tom={ind.dispAgora < 0.85 ? "ruim" : ind.dispAgora < 0.95 ? "medio" : "bom"} />
-        <Tile rotulo={`Disponibilidade em ${dias} dias`} valor={pct(ind.dispPeriodo)} sub="horas rodando ÷ horas totais da frota" tom={ind.dispPeriodo < 0.9 ? "ruim" : ind.dispPeriodo < 0.97 ? "medio" : "bom"} />
-        <Tile rotulo="Equipe disponível agora" valor={`${ind.equipeLivre} de ${ind.equipeTotal}`} sub={`${ind.equipeTotal - ind.equipeLivre} consultor(es) em atendimento`} />
+        <Tile rotulo="Disponibilidade da frota agora" valor={pct(ind.dispAgora)} medidor={ind.dispAgora} sub={`${ind.frota - ind.paradosAgora} de ${ind.frota} veículos rodando · ${ind.paradosAgora} parados`} tom={ind.dispAgora < 0.85 ? "ruim" : ind.dispAgora < 0.95 ? "medio" : "bom"} />
+        <Tile rotulo={`Disponibilidade em ${dias} dias`} valor={pct(ind.dispPeriodo)} medidor={ind.dispPeriodo} sub="horas rodando ÷ horas totais da frota" tom={ind.dispPeriodo < 0.9 ? "ruim" : ind.dispPeriodo < 0.97 ? "medio" : "bom"} />
+        <Tile rotulo="Equipe disponível agora" valor={`${ind.equipeLivre} de ${ind.equipeTotal}`} medidor={ind.equipeTotal ? ind.equipeLivre / ind.equipeTotal : 0} sub={`${ind.equipeTotal - ind.equipeLivre} consultor(es) em atendimento`} tom={ind.equipeLivre === 0 ? "ruim" : ind.equipeLivre / Math.max(1, ind.equipeTotal) < 0.4 ? "medio" : "bom"} />
+        <Tile rotulo="Repetibilidade de falha" valor={pct(ind.repetibilidade)} medidor={ind.repetibilidade} sub={`${ind.repetidos} repetidos (mesma placa em ${JANELA_REPETICAO_DIAS} dias) · ${ind.placasReincidentes} placas reincidentes`} tom={ind.repetibilidade > 0.2 ? "ruim" : ind.repetibilidade > 0.1 ? "medio" : "bom"} />
         <Tile rotulo="Índice de falha" valor={ind.indiceFalha.toFixed(1).replace(".", ",")} sub={`quebras por 100 veículos · ${ind.chamadosPeriodo} chamados em ${dias} dias`} />
-        <Tile rotulo="Repetibilidade de falha" valor={pct(ind.repetibilidade)} sub={`${ind.repetidos} chamados repetidos (mesma placa em ${JANELA_REPETICAO_DIAS} dias) · ${ind.placasReincidentes} placas reincidentes`} tom={ind.repetibilidade > 0.2 ? "ruim" : ind.repetibilidade > 0.1 ? "medio" : "bom"} />
         <Tile rotulo="Tempo médio até liberar" valor={horas(ind.tempoMedioLiberarH)} sub="da abertura do chamado à liberação" />
       </section>
 
-      <section className="ind-paineis" aria-label="Rankings">
-        <PainelBarras titulo="Disponibilidade por filial" dica="% disponível · barra = horas paradas (menor disponibilidade primeiro)" itens={ind.dispFilial.map((x) => ({ ...x, valor: x.horas, extra: `${Math.round(x.horas)} h paradas · ${x.frota} veículos`, rotulo: pct(x.valor) }))} formato={(x) => (x as Ranking & { rotulo: string }).rotulo} />
-        <PainelBarras titulo="Disponibilidade por placa" dica="placas mais tempo paradas no período" itens={ind.dispPlaca.map((x) => ({ ...x, nome: formatarPlaca(x.nome) }))} formato={(x) => horas(x.valor)} mono />
-        <PainelBarras titulo="Carros com mais quebras" dica={`chamados em ${dias} dias · ↻ = repetição`} itens={ind.maisQuebras.map((x) => ({ ...x, nome: `${formatarPlaca(x.nome)}${x.repetido ? " ↻" : ""}` }))} formato={(x) => String(x.valor)} mono />
-        <PainelBarras titulo="Filiais mais recorrentes" dica={`chamados em ${dias} dias`} itens={ind.filiais} formato={(x) => String(x.valor)} />
-        <PainelBarras titulo="Problemas mais recorrentes" dica="por tipo de ocorrência" itens={ind.problemas} formato={(x) => String(x.valor)} />
-        <PainelBarras titulo="Consultores que mais atuam" dica="atendimentos no período · agora · tempo médio" itens={ind.consultores.map((x) => ({ ...x, extra: `${x.ativos ? `${x.ativos} em atendimento agora` : "livre agora"} · média ${horas(x.mediaH)}` }))} formato={(x) => String(x.valor)} />
+      <section className="graf-linha-2" aria-label="Evolução no período">
+        <Painel titulo="Chamados por dia" dica={`abertos em cada dia · últimos ${dias} dias`}>
+          <Colunas nome="chamados" pontos={ind.serie.map((p) => ({ rotulo: p.rotulo, valor: p.chamados }))} />
+        </Painel>
+        <Painel titulo="Disponibilidade da frota por dia" dica="% das horas em que a frota esteve rodando">
+          <Area nome="Disponibilidade" min={0.8} pontos={ind.serie.map((p) => ({ rotulo: p.rotulo, valor: p.disp }))} />
+        </Painel>
+      </section>
+
+      <section className="graf-linha-3" aria-label="Rankings">
+        <Painel titulo="Problemas mais recorrentes" dica={`por tipo de ocorrência · ${dias} dias`}>
+          <Rosca fatias={ind.problemasFatias} centro={String(ind.chamadosPeriodo)} rotuloCentro="chamados" />
+        </Painel>
+        <Painel titulo="Carros com mais quebras" dica={`chamados em ${dias} dias · laranja ↻ = falha repetida`}>
+          <BarrasH mono formato={String} itens={ind.maisQuebras.map((x) => ({ ...x, nome: `${formatarPlaca(x.nome)}${x.repetido ? " ↻" : ""}`, destaque: x.repetido }))} />
+        </Painel>
+        <Painel titulo="Consultores que mais atuam" dica={`atendimentos em ${dias} dias · agora · tempo médio`}>
+          <BarrasH formato={String} itens={ind.consultores.map((x) => ({ ...x, ponto: x.cor, extra: `${x.ativos ? `${x.ativos} em atendimento agora` : "livre agora"} · média ${horas(x.mediaH)}` }))} />
+        </Painel>
+        <Painel titulo="Filiais mais recorrentes" dica={`chamados em ${dias} dias`}>
+          <Rosca fatias={ind.filiais} centro={String(ind.filiais.reduce((s, x) => s + x.valor, 0))} rotuloCentro="chamados" />
+        </Painel>
+        <Painel titulo="Disponibilidade por filial" dica={`% das horas rodando em ${dias} dias (escala de 0 a 100%)`}>
+          <BarrasH max={1} formato={(n) => pct(n)} itens={ind.dispFilial.map((x) => ({ ...x, extra: `${Math.round(x.horas)} h paradas · ${x.frota} veículos`, destaque: x.valor < 0.95 }))} />
+        </Painel>
+        <Painel titulo="Disponibilidade por placa" dica="horas paradas no período (as piores)">
+          <BarrasH mono formato={(n) => horas(n)} itens={ind.dispPlaca.map((x) => ({ ...x, nome: formatarPlaca(x.nome) }))} />
+        </Painel>
       </section>
 
       <div className="secao-topo secao-operacao"><h2>Operação agora</h2>
@@ -137,33 +159,22 @@ export function Dashboard() {
   );
 }
 
-function Tile({ rotulo, valor, sub, tom }: { rotulo: string; valor: string; sub: string; tom?: "bom" | "medio" | "ruim" }) {
+function Tile({ rotulo, valor, sub, tom, medidor }: { rotulo: string; valor: string; sub: string; tom?: "bom" | "medio" | "ruim"; medidor?: number }) {
   return (
-    <div className={`ind-tile${tom ? ` tom-${tom}` : ""}`}>
+    <div className={`ind-tile${tom ? ` tom-${tom}` : ""}${medidor != null ? " com-medidor" : ""}`}>
       <span className="ind-rotulo">{rotulo}</span>
+      {medidor != null && <Medidor valor={medidor} tom={tom} rotulo={rotulo} />}
       <span className="ind-valor">{valor}{tom && <span className="ind-selo" aria-label={tom === "bom" ? "bom" : tom === "medio" ? "atenção" : "ruim"}>{tom === "bom" ? "●" : tom === "medio" ? "▲" : "■"}</span>}</span>
       <span className="ind-sub">{sub}</span>
     </div>
   );
 }
 
-function PainelBarras({ titulo, dica, itens, formato, max, mono }: { titulo: string; dica: string; itens: Ranking[]; formato: (x: Ranking) => string; max?: number; mono?: boolean }) {
-  const topo = max ?? Math.max(1, ...itens.map((x) => x.valor));
+function Painel({ titulo, dica, children }: { titulo: string; dica: string; children: ReactNode }) {
   return (
     <section className="info-bloco ind-painel">
       <h2>{titulo}</h2><small className="sub">{dica}</small>
-      {itens.length === 0 ? <p className="sub">Sem dados no período.</p> : (
-        <ul className="info-barras">
-          {itens.map((x) => (
-            <li key={x.id} className="ind-linha" title={`${x.nome}: ${formato(x)}${x.extra ? ` · ${x.extra}` : ""}`}>
-              <span className={`info-nome${mono ? " mono" : ""}`}>{x.cor && <Bolinha cor={x.cor} />}{x.nome}</span>
-              <span className="info-barra"><span style={{ width: `${Math.max(2, (x.valor / topo) * 100)}%` }} /></span>
-              <span className="info-num">{formato(x)}</span>
-              {x.extra && <span className="ind-extra">{x.extra}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
+      {children}
     </section>
   );
 }

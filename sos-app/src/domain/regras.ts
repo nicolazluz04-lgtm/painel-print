@@ -136,3 +136,18 @@ export function mensagemEvento(ev: EventoNotificacao, c: Chamado, extra: { atend
 export function normalizarPlaca(p: string) { return p.toUpperCase().replace(/[^A-Z0-9]/g, ""); }
 export function placaValida(p: string) { return /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(normalizarPlaca(p)); }
 export function formatarPlaca(p: string) { const n = normalizarPlaca(p); return n.length === 7 ? `${n.slice(0, 3)}-${n.slice(3)}` : n; }
+
+/** Status resumidos dos botões do card (passo a passo). Cada um corresponde a uma etapa da linha do tempo. */
+export const FASES_CARD = [
+  { id: "aberto", nome: "Aberto", curto: "Aberto", etapa: "aberto", ate: "responsavel_atribuido" },
+  { id: "prestador", nome: "Aguardando prestador", curto: "Aguard. prestador", etapa: "deslocamento", ate: "chegada" },
+  { id: "servico", nome: "Em serviço", curto: "Em serviço", etapa: "execucao", ate: "aguardando" },
+  { id: "liberado", nome: "Liberado", curto: "Liberado", etapa: "liberado", ate: "encerrado" },
+] as const satisfies readonly { id: string; nome: string; curto: string; etapa: Etapa; ate: Etapa }[];
+
+/** Índice da fase atual do card (0..3) a partir da etapa detalhada do chamado. */
+export function faseDoCard(e: Etapa): number {
+  const o = ordemEtapa(e);
+  if (e === "cancelado") return -1;
+  return FASES_CARD.findIndex((f) => o <= ordemEtapa(f.ate));
+}

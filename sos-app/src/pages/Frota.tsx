@@ -1,6 +1,7 @@
 // Frota (item 11): veículos e dados cadastrais, com as ilustrações técnicas por tipo.
 import { useMemo, useState } from "react";
 import { Vazio } from "../components/ui";
+import { ModalReporteRapido } from "../components/ModalReporteRapido";
 import { VehicleIcon } from "../components/VehicleIcon";
 import { podeEditarCadastros } from "../domain/permissoes";
 import { chamadoAberto, formatarPlaca, nomeEtapa, normalizarPlaca } from "../domain/regras";
@@ -16,6 +17,7 @@ export function Frota() {
   const [tipo, setTipo] = useState("");
   const [situacao, setSituacao] = useState("");
   const [placa, setPlaca] = useState("");
+  const [report, setReport] = useState<{ placa: string; id: string } | null>(null);
   const veiculos = useMemo(() => {
     const p = normalizarPlaca(placa);
     return dados.veiculos.filter((v) => (eu.perfil !== "filial" || v.filial_id === eu.filial_id)
@@ -59,7 +61,7 @@ export function Frota() {
                 </dl>
                 {aberto ? <a className="cf-chamado" href={`#/chamados/${aberto.id}`}>SOS #{aberto.numero} · {nomeEtapa(aberto.etapa)}</a> : <span className="cf-sem">Sem chamado aberto</span>}
                 <footer>
-                  <a href={`#/reportar/${v.placa}`}>Histórico ({ocorrencias})</a>
+                  <button className="cv-btn-reporte" onClick={() => setReport({ placa: v.placa, id: v.id })}>✎ Report ({ocorrencias})</button>
                   {podeEditarCadastros(eu) && <a href={`#/cadastros/veiculos/${v.id}`}>Editar</a>}
                   {v.demo && <span className="mini-demo">EX</span>}
                 </footer>
@@ -68,6 +70,7 @@ export function Frota() {
           })}
         </div>
       ) : <Vazio>Nenhum veículo.</Vazio>}
+      {report && <ModalReporteRapido placa={report.placa} veiculoId={report.id} aoFechar={() => setReport(null)} />}
     </div>
   );
 }

@@ -7,7 +7,9 @@ import { km } from "../lib/formato";
 import type { ChamadoVisao } from "../lib/visao";
 import { PillAlerta } from "./ui";
 import { VehicleIcon } from "./VehicleIcon";
-import { formatarPlaca } from "../domain/regras";
+import { faseDoCard, FASES_CARD, formatarPlaca } from "../domain/regras";
+import { podeAtualizarChamado } from "../domain/permissoes";
+import { Modal } from "./ui";
 import { useState } from "react";
 import { useSOS } from "../data/store";
 import { ModalReporteRapido } from "./ModalReporteRapido";
@@ -15,8 +17,11 @@ import { ModalReporteRapido } from "./ModalReporteRapido";
 export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: string) => void }) {
   const { c, mon } = v;
   const parado = mon.nivel === "alerta" || mon.nivel === "critico";
-  const { dados } = useSOS();
+  const { dados, eu } = useSOS();
   const [reportando, setReportando] = useState(false);
+  const [mudarPara, setMudarPara] = useState<number | null>(null);
+  const fase = faseDoCard(c.etapa);
+  const podeMudar = podeAtualizarChamado(eu, c) && c.etapa !== "encerrado" && c.etapa !== "cancelado";
   const qtdReportes = dados.reportes.filter((r) => r.placa === c.placa).length;
   return (
     <>
@@ -45,15 +50,55 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
           {mon.nivel === "liberado" ? "✓ liberado" : mon.emEsperaJustificada ? "⏸ espera justificada" : `↻ ${formatarDuracao(mon.minutosSemAtualizacao)} sem atualização`}
         </span>
       </div>
+      <div className="cv-fases" role="group" aria-label="Status do chamado">
+        {FASES_CARD.map((x, i) => {
+          const estado = i < fase ? "feita" : i === fase ? "atual" : "proxima";
+          const clicavel = podeMudar && i > fase;
+          return (
+            <button key={x.id} type="button" className={`cv-fase ${estado}`} disabled={!clicavel} aria-pressed={i === fase}
+              title={i === fase ? `Status atual: ${x.nome}` : clicavel ? `Mudar para ${x.nome}` : x.nome}
+              onClick={(e) => { e.stopPropagation(); if (clicavel) setMudarPara(i); }}>
+              {i < fase ? "✓ " : ""}{x.curto}
+            </button>
+          );
+        })}
+      </div>
       <div className="cv-acoes">
         <button type="button" className="cv-btn-reporte" onClick={(e) => { e.stopPropagation(); setReportando(true); }}
-          title="Escrever um reporte sobre esta placa" aria-label={`Reportar placa ${c.placa}`}>
-          ✎ Reportar{qtdReportes > 0 && <span className="cv-qtd">{qtdReportes}</span>}
+          title="Escrever sobre o andamento deste carro" aria-label={`Report da placa ${c.placa}`}>
+          ✎ Report{qtdReportes > 0 && <span className="cv-qtd">{qtdReportes}</span>}
         </button>
         {c.demo && <span className="cv-demo" title="Dado fictício de demonstração">EXEMPLO</span>}
       </div>
     </div>
-    {reportando && <ModalReporteRapido c={c} aoFechar={() => setReportando(false)} />}
+    {mudarPara != null && <ModalFase v={v} indice={mudarPara} aoFechar={() => setMudarPara(null)} />}
+    {reportando && <ModalReporteRapido placa={c.placa} c={c} aoFechar={() => setReportando(false)} />}
     </>
+  );
+}
+
+/** Confirmação da mudança de status pelo card. Vira um registro de etapa na linha do tempo, com o nome de quem clicou. */
+function ModalFase({ v, indice, aoFechar }: { v: ChamadoVisao; indice: number; aoFechar: () => void }) {
+  const { eu, registrar, avisar } = useSOS();
+  const fase = FASES_CARD[indice];
+  const [nota, setNota] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  async function confirmar() {
+    setSalvando(true);
+    try {
+      await registrar(v.c, { tipo: "etapa", etapa: fase.etapa, descricao: `Status alterado no card para "${fase.nome}"${nota.trim() ? `: ${nota.trim()}` : ""}` });
+      avisar("ok", `${formatarPlaca(v.c.placa)} agora está "${fase.nome}" (registrado por ${eu.nome}).`);
+      aoFechar();
+    } catch (e) {
+      avisar("erro", (e as Error).message);
+      setSalvando(false);
+    }
+  }
+  return (
+    <Modal largura={440} aoFechar={aoFechar} titulo={<>Mudar status · <span className="mono">{formatarPlaca(v.c.placa)}</span></>}
+      rodape={<><button className="btn btn-sec" onClick={aoFechar}>Cancelar</button><button className="btn btn-pri" disabled={salvando} onClick={confirmar}>{salvando ? "Salvando…" : `Confirmar: ${fase.nome}`}</button></>}>
+      <p>De <strong>{FASES_CARD[faseDoCard(v.c.etapa)]?.nome ?? "—"}</strong> para <strong>{fase.nome}</strong>. Fica na linha do tempo com seu nome ({eu.nome}), data e hora, e conta como atualização válida.</p>
+      <textarea className="rr-texto" rows={3} placeholder="Observação (opcional)" aria-label="Observação da mudança" value={nota} onChange={(e) => setNota(e.target.value)} />
+    </Modal>
   );
 }

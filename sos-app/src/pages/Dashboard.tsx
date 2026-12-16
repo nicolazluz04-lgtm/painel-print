@@ -4,7 +4,8 @@ import { CardVeiculo } from "../components/CardVeiculo";
 import { MapaOperacional } from "../components/MapaOperacional";
 import { PainelMapa } from "../components/PainelMapa";
 import { Bolinha, Vazio } from "../components/ui";
-import { chamadoAberto } from "../domain/regras";
+import { chamadoAberto, formatarPlaca } from "../domain/regras";
+import { dataHora } from "../lib/formato";
 import { useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
 import { aplicarFiltros, COR_SEM_RESPONSAVEL, ordenarPorGravidade, useFiltros, useVisao, type ChamadoVisao, type Filtros } from "../lib/visao";
@@ -46,6 +47,20 @@ export function Dashboard() {
   };
 
   const atendentes = dados.usuarios.filter((u) => u.atendente && u.ativo);
+  const ativos = base.filter((v) => chamadoAberto(v.c) && v.situacao !== "liberado");
+  const contar = (l: ChamadoVisao[]) => ({ total: l.length, criticos: l.filter((v) => v.mon.nivel === "critico").length });
+  const porAtendente = [
+    ...atendentes.map((u) => ({ id: u.id, nome: u.nome, cor: u.cor, ...contar(ativos.filter((v) => v.c.atendente_id === u.id)) })),
+    { id: "_sem", nome: "Sem responsável", cor: COR_SEM_RESPONSAVEL, ...contar(ativos.filter((v) => !v.c.atendente_id)) },
+  ].filter((x) => x.total > 0).sort((a, b) => b.total - a.total);
+  const porFilial = dados.filiais.map((fi) => ({ id: fi.id, nome: fi.cidade || fi.nome, ...contar(ativos.filter((v) => v.c.filial_id === fi.id)) }))
+    .filter((x) => x.total > 0).sort((a, b) => b.total - a.total);
+  const maxAt = Math.max(1, ...porAtendente.map((x) => x.total));
+  const maxFi = Math.max(1, ...porFilial.map((x) => x.total));
+  // últimos reports apenas das placas que esta pessoa pode ver
+  const porPlaca = new Map(visao.map((v) => [v.c.placa, v] as const));
+  const ultimos = [...dados.reportes].filter((r) => porPlaca.has(r.placa)).sort((a, b) => b.criado_em.localeCompare(a.criado_em)).slice(0, 6)
+    .map((r) => ({ r, v: (r.chamado_id ? visao.find((x) => x.c.id === r.chamado_id) : undefined) ?? porPlaca.get(r.placa) }));
   return (
     <div className="pagina dashboard">
       <div className="pagina-topo">
@@ -74,22 +89,68 @@ export function Dashboard() {
 
       <BarraFiltros f={f} mudar={mudar} limpar={limpar} />
 
-      <div className="dash-corpo">
-        <section className="dash-cards" aria-label="Veículos em atendimento">
-          <div className="secao-topo"><h2>Veículos ({lista.length})</h2><small>Contorno = atendente · selo = alerta de tempo</small></div>
-          {lista.length ? (
-            <div className="grade-cards">{lista.map((v) => <CardVeiculo key={v.c.id} v={v} aoAbrir={(id) => irPara(`chamados/${id}`)} />)}</div>
-          ) : <Vazio>Nenhum veículo com estes filtros.</Vazio>}
-        </section>
-        <section className="dash-mapa" aria-label="Mapa">
-          <div className="secao-topo"><h2>Mapa</h2><a href="#/mapa" className="btn btn-link">Abrir mapa completo →</a></div>
+      <div className="dash-painel">
+        <section className="dash-mapa bloco-mapa" aria-label="Mapa operacional">
+          <div className="secao-topo"><h2>Mapa operacional</h2><a href="#/mapa" className="btn btn-link">Tela cheia →</a></div>
           {lista.some((v) => v.posicao?.fonte === "demo") && <p className="nota-demo">Posições fictícias de demonstração.</p>}
           <div className="dash-mapa-area">
             <MapaOperacional itens={lista.filter((v) => v.situacao !== "encerrado")} selecionado={sel} aoSelecionar={aoSelecionar} altura="100%" />
             {selecionado && <PainelMapa v={selecionado} aoFechar={() => setSel(null)} />}
           </div>
         </section>
+        <aside className="dash-info" aria-label="Informações">
+          <section className="info-bloco">
+            <h2>Por atendente</h2>
+            <ul className="info-barras">
+              {porAtendente.map((x) => (
+                <li key={x.id}>
+                  <button className="info-linha" onClick={() => mudar({ atendente: f.atendente === x.id ? "" : x.id })}>
+                    <span className="info-nome"><Bolinha cor={x.cor} />{x.nome}</span>
+                    <span className="info-barra"><span style={{ width: `${(x.total / maxAt) * 100}%`, background: x.cor }} /></span>
+                    <span className="info-num">{x.total}{x.criticos > 0 && <em title={`${x.criticos} crítico(s)`}>{x.criticos} crít.</em>}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="info-bloco">
+            <h2>Por filial</h2>
+            <ul className="info-barras">
+              {porFilial.map((x) => (
+                <li key={x.id}>
+                  <button className="info-linha" onClick={() => mudar({ filial: f.filial === x.id ? "" : x.id })}>
+                    <span className="info-nome">{x.nome}</span>
+                    <span className="info-barra"><span style={{ width: `${(x.total / maxFi) * 100}%` }} /></span>
+                    <span className="info-num">{x.total}{x.criticos > 0 && <em title={`${x.criticos} crítico(s)`}>{x.criticos} crít.</em>}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="info-bloco">
+            <h2>Últimos reports</h2>
+            {ultimos.length === 0 ? <p className="sub">Nenhum report ainda. Use o botão Report no card.</p> : (
+              <ul className="info-reports">
+                {ultimos.map(({ r, v }) => (
+                  <li key={r.id}>
+                    <button onClick={() => v && irPara(`chamados/${v.c.id}`)} disabled={!v}>
+                      <span className="ir-cab"><strong>{r.usuario_nome}</strong><span className="mono">{formatarPlaca(r.placa)}</span><span className="sub">{dataHora(r.criado_em)}</span></span>
+                      <span className="ir-texto">{r.descricao}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </aside>
       </div>
+
+      <section className="dash-cards" aria-label="Veículos em atendimento">
+        <div className="secao-topo"><h2>Veículos ({lista.length})</h2><small>Contorno = atendente · selo = alerta de tempo · ✎ Report = escrever o andamento</small></div>
+        {lista.length ? (
+          <div className="grade-cards">{lista.map((v) => <CardVeiculo key={v.c.id} v={v} aoAbrir={(id) => irPara(`chamados/${id}`)} />)}</div>
+        ) : <Vazio>Nenhum veículo com estes filtros.</Vazio>}
+      </section>
     </div>
   );
 }

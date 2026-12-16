@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatarDuracao, monitorar, nivelPorMinutos, registroValido, validarLimites } from "./alertas";
-import { aplicarAtualizacao, eventosDaMudanca, normalizarPlaca, placaValida, situacao, validarAtualizacao } from "./regras";
+import { faseDoCard, FASES_CARD, aplicarAtualizacao, eventosDaMudanca, normalizarPlaca, placaValida, situacao, validarAtualizacao } from "./regras";
 import { podeAtribuir, podeAtualizarChamado, podeVerChamado, podeVerTela } from "./permissoes";
 import { CONFIG_PADRAO, type Chamado, type Usuario } from "./tipos";
 import { dadosDeExemplo } from "../data/exemplo";
@@ -148,5 +148,19 @@ describe("dados de exemplo e relatórios", () => {
     expect(r.reincidencia.length).toBeGreaterThan(0);
     expect(tempoAtendimentoMin(chamado({ etapa: "liberado", aberto_em: atras(100), liberado_em: atras(40) }))).toBe(60);
     expect(reincidencias([chamado(), chamado({ id: "c2" })], [], 2)[0]).toMatchObject({ placa: "ABC1D23", total: 2 });
+  });
+});
+
+describe("status passo a passo do card", () => {
+  it("agrupa as 10 etapas em Aberto, Aguardando prestador, Em serviço e Liberado", () => {
+    const nome = (e: Parameters<typeof faseDoCard>[0]) => FASES_CARD[faseDoCard(e)]?.nome;
+    expect(["aberto", "equipe_acionada", "responsavel_atribuido"].map((e) => nome(e as never))).toEqual(["Aberto", "Aberto", "Aberto"]);
+    expect(nome("deslocamento")).toBe("Aguardando prestador");
+    expect(nome("chegada")).toBe("Aguardando prestador");
+    expect(nome("diagnostico")).toBe("Em serviço");
+    expect(nome("aguardando")).toBe("Em serviço");
+    expect(nome("liberado")).toBe("Liberado");
+    expect(nome("encerrado")).toBe("Liberado");
+    expect(faseDoCard("cancelado")).toBe(-1);
   });
 });

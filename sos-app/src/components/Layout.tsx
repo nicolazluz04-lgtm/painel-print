@@ -8,7 +8,6 @@ const MENU: { tela: Tela; nome: string; icone: string }[] = [
   { tela: "dashboard", nome: "Dashboard", icone: "▦" },
   { tela: "mapa", nome: "Mapa operacional", icone: "⌖" },
   { tela: "chamados", nome: "Chamados SOS", icone: "☰" },
-  { tela: "reportar", nome: "Reportar veículo", icone: "⚑" },
   { tela: "frota", nome: "Frota", icone: "⛟" },
   { tela: "relatorios", nome: "Custos e relatórios", icone: "▤" },
   { tela: "cadastros", nome: "Cadastros", icone: "⚙" },
@@ -48,7 +47,6 @@ export function Layout({ tela, children }: { tela: string; children: ReactNode }
         <header className="topo">
           <button className="btn-icone hamburguer" onClick={() => setAberto(!aberto)} aria-label="Abrir menu">☰</button>
           <div className="topo-acoes">
-            <button className="btn btn-reportar" onClick={() => ir("reportar")}>⚑ REPORTAR VEÍCULO</button>
             <button className="btn btn-pri" onClick={() => ir("chamados/novo")}>+ Novo chamado</button>
           </div>
         </header>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ListaAnexos } from "../components/Anexos";
 import { ModalAtualizacao } from "../components/ModalAtualizacao";
+import { ModalReporteRapido } from "../components/ModalReporteRapido";
 import { Bolinha, Campo, Modal, PillAlerta, SeloDemo, Vazio } from "../components/ui";
 import { VehicleIcon } from "../components/VehicleIcon";
 import { formatarDuracao } from "../domain/alertas";
@@ -21,7 +22,7 @@ const NOME_TIPO: Record<Atualizacao["tipo"], string> = {
 export function ChamadoDetalhe({ id }: { id: string }) {
   const { dados, eu, agora, registrarPosicao, registrar, avisar } = useSOS();
   const c = dados.chamados.find((x) => x.id === id);
-  const [modal, setModal] = useState<null | "atualizar" | "custo" | { corrige: Atualizacao }>(null);
+  const [modal, setModal] = useState<null | "atualizar" | "custo" | "report" | { corrige: Atualizacao }>(null);
   const v = useMemo(() => (c ? montarVisao([c], dados, agora)[0] : null), [c, dados, agora]);
   if (!c || !v || !podeVerChamado(eu, c)) return <Vazio>Chamado não encontrado ou fora do seu acesso. <a href="#/chamados">Voltar</a></Vazio>;
 
@@ -31,7 +32,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
   const anexos = dados.anexos.filter((a) => a.chamado_id === c.id);
   const custos = dados.custos.filter((x) => x.chamado_id === c.id);
   const totalCustos = custos.reduce((s, x) => s + x.valor, 0);
-  const reportes = dados.reportes.filter((r) => r.placa === c.placa);
+  const reportes = dados.reportes.filter((r) => r.placa === c.placa).sort((a, b) => b.criado_em.localeCompare(a.criado_em));
   const outros = dados.chamados.filter((x) => x.placa === c.placa && x.id !== c.id);
   const podeOperar = podeAtualizarChamado(eu, c);
   const podeAssumir = !c.atendente_id && podeAtribuir(eu, c, eu.id) && eu.atendente;
@@ -149,11 +150,11 @@ export function ChamadoDetalhe({ id }: { id: string }) {
           </section>
 
           <section className="bloco">
-            <div className="secao-topo"><h2>Histórico da placa</h2><a className="btn btn-link" href={`#/reportar/${c.placa}`}>Reportar →</a></div>
+            <div className="secao-topo"><h2>Histórico da placa</h2><button className="cv-btn-reporte" onClick={() => setModal("report")}>✎ Report</button></div>
             {outros.length + reportes.length === 0 ? <p className="sub">Sem outras ocorrências.</p> : (
               <ul className="historico">
                 {outros.map((o) => <li key={o.id}><a href={`#/chamados/${o.id}`}>Chamado #{o.numero}</a> · {data(o.aberto_em)} · {nomeEtapa(o.etapa)}</li>)}
-                {reportes.map((r) => <li key={r.id}>Reporte · {data(r.criado_em)} · {r.descricao.slice(0, 60)}</li>)}
+                {reportes.map((r) => <li key={r.id}><strong>{r.usuario_nome}</strong> · {dataHora(r.criado_em)}<br />{r.descricao}</li>)}
               </ul>
             )}
           </section>
@@ -162,6 +163,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
 
       {modal === "atualizar" && <ModalAtualizacao chamado={c} aoFechar={() => setModal(null)} />}
       {modal && typeof modal === "object" && <ModalAtualizacao chamado={c} corrige={modal.corrige} aoFechar={() => setModal(null)} />}
+      {modal === "report" && <ModalReporteRapido placa={c.placa} c={c} aoFechar={() => setModal(null)} />}
       {modal === "custo" && <ModalCusto chamado={c} aoFechar={() => setModal(null)} />}
     </div>
   );

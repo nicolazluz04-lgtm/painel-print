@@ -76,7 +76,7 @@ const modalRep = p.locator(".modal");
 assert.match(await modalRep.locator(".rr-autor").innerText(), /Ana/);
 await modalRep.getByLabel("Texto do reporte").fill("Motorista avisou barulho no eixo traseiro — teste e2e");
 await foto(p, "02b-reporte-card");
-await modalRep.getByRole("button", { name: "Registrar reporte" }).click();
+await modalRep.getByRole("button", { name: "Registrar report" }).click();
 await modalRep.locator(".rr-lista li", { hasText: "barulho no eixo traseiro" }).waitFor();
 assert.match(await modalRep.locator(".rr-lista li").first().innerText(), /Ana[\s\S]*barulho no eixo traseiro/);
 await foto(p, "02c-reporte-card-salvo");
@@ -182,21 +182,26 @@ assert.match(await p.locator(".bloco", { hasText: "Custos" }).innerText(), /1\.2
 ok("custo lançado no atendimento");
 await foto(p, "05-atendimento", true);
 
-// reportar veículo
-await p.getByRole("button", { name: /REPORTAR VEÍCULO/ }).click();
-await p.getByLabel("Placa").fill("DEM5F15");
-await p.getByRole("button", { name: "Consultar" }).click();
-await p.locator(".ficha-veiculo").waitFor();
-assert.match(await p.locator(".reportar-grade").innerText(), /Reincidência/);
-await p.getByLabel("Descrição *").fill("Barulho na suspensão (teste)");
-await p.getByRole("button", { name: "+ Adicionar campo" }).click();
-await p.getByLabel("Nome do campo").fill("Ponto de parada");
-await p.getByLabel("Valor do campo").fill("Posto km 90");
-await p.getByRole("button", { name: "Registrar reporte" }).click();
-await p.locator(".historico-placa li", { hasText: "Barulho na suspensão" }).waitFor();
-assert.match(await p.locator(".historico-placa li", { hasText: "Barulho" }).innerText(), /Ana \(Supervisora\)[\s\S]*Ponto de parada/);
-ok("reportar veículo: consulta, histórico/reincidência, reporte com usuário logado e campo personalizado");
-await foto(p, "06-reportar", true);
+// sem aba de reporte; dashboard com mapa operacional e informações; status passo a passo no card
+assert.equal(await p.locator('a[href="#/reportar"]').count(), 0, "aba de reporte removida");
+assert.equal(await p.getByRole("button", { name: /REPORTAR VEÍCULO/ }).count(), 0);
+await p.locator('a[href="#/dashboard"]').first().click();
+await p.locator(".dash-painel .marcador").first().waitFor();
+assert.match(await p.locator(".dash-info").innerText(), /Por atendente[\s\S]*Por filial[\s\S]*Últimos reports[\s\S]*eixo traseiro/i);
+const cardAberto = p.locator(".grade-cards .card-veiculo", { has: p.locator(".cv-fase.atual", { hasText: "Aberto" }) }).first();
+const placaFase = await cardAberto.getAttribute("data-placa");
+await cardAberto.locator(".cv-fase", { hasText: "Em serviço" }).click();
+await p.locator(".modal").getByLabel("Observação da mudança").fill("prestador chegou");
+await p.locator(".modal").getByRole("button", { name: /Confirmar: Em serviço/ }).click();
+const cardDepois = p.locator(`.card-veiculo[data-placa="${placaFase}"]`);
+await cardDepois.locator(".cv-fase.atual", { hasText: "Em serviço" }).waitFor();
+assert.equal(await cardDepois.locator(".cv-fase.feita").count(), 2);
+await foto(p, "06-status-card");
+await cardDepois.click();
+await p.locator(".linha-tempo, .timeline, .detalhe-grade").first().waitFor();
+assert.match(await p.locator("body").innerText(), /Status alterado no card para "Em serviço": prestador chegou/);
+ok(`status no card: ${placaFase} passou de Aberto para Em serviço e ficou na linha do tempo; sem aba de reporte`);
+await p.locator('a[href="#/dashboard"]').first().click();
 
 // cadastros: cor exclusiva e novo tipo de ocorrência
 await p.goto(URL + "#/cadastros/atendentes/novo");
@@ -271,7 +276,7 @@ await e.goto(URL + "#/configuracoes");
 assert.match(await e.locator(".vazio").innerText(), /não tem acesso/);
 // assume um chamado sem responsável
 await e.goto(URL + "#/dashboard");
-await e.getByRole("button", { name: /Sem responsável/ }).click();
+await e.locator(".chip-atendente", { hasText: "Sem responsável" }).click();
 await e.locator(".card-veiculo").first().click();
 await e.getByRole("button", { name: "Assumir chamado" }).click();
 await e.locator(".etiqueta.resp", { hasText: "Carlos" }).waitFor();

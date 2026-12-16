@@ -2,12 +2,12 @@
 // aqui ela serve para esconder o que o perfil não usa e para o modo demonstração recusar a gravação.
 import type { Chamado, Perfil, Usuario } from "./tipos";
 
-export type Tela = "dashboard" | "mapa" | "chamados" | "reportar" | "frota" | "cadastros" | "relatorios" | "notificacoes" | "auditoria" | "configuracoes";
+export type Tela = "dashboard" | "mapa" | "chamados" | "frota" | "cadastros" | "relatorios" | "notificacoes" | "auditoria" | "configuracoes";
 
 const TELAS: Record<Perfil, Tela[]> = {
-  supervisor: ["dashboard", "mapa", "chamados", "reportar", "frota", "cadastros", "relatorios", "notificacoes", "auditoria", "configuracoes"],
-  equipe: ["dashboard", "mapa", "chamados", "reportar", "frota"],
-  filial: ["dashboard", "mapa", "chamados", "reportar", "frota"],
+  supervisor: ["dashboard", "mapa", "chamados", "frota", "cadastros", "relatorios", "notificacoes", "auditoria", "configuracoes"],
+  equipe: ["dashboard", "mapa", "chamados", "frota"],
+  filial: ["dashboard", "mapa", "chamados", "frota"],
 };
 
 export function podeVerTela(u: Usuario, t: Tela) { return TELAS[u.perfil].includes(t); }

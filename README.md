@@ -1,5 +1,9 @@
 # Control Tower SOS — Print
 
+> **Novo: Sistema de Gestão SOS** em `sos-app/` (código) e `sos/` (site, endereço `/sos/`), independente deste painel:
+> chamados, cards coloridos por atendente, mapa operacional, linha do tempo, alertas, cadastros, custos e relatórios.
+> Veja [docs/GESTAO-SOS.md](docs/GESTAO-SOS.md).
+
 Central de socorro mecânico da Print ("Entregando soluções"): ordens de serviço, prestadores, bases, controle de peças, cancelamentos, frota Sascar e mapas.
 
 - **Site:** https://painel-print.vercel.app (principal) · espelho no GitHub Pages: https://nicolazluz04-lgtm.github.io/painel-print/

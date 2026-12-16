@@ -1,0 +1,281 @@
+// Teste de ponta a ponta no navegador (modo demonstração): navegação, filtros, cadastros, linha do tempo,
+// regras de alerta e permissões por perfil. Uso: sirva a pasta ../sos (ex.: python3 -m http.server 5180)
+// e rode: URL=http://localhost:5180/ SAIDA=/pasta/das/capturas node testes/e2e.mjs
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright"); // usa o Playwright instalado no sistema
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const URL = process.env.URL ?? "http://localhost:5180/";
+const SAIDA = process.env.SAIDA ?? "";
+if (SAIDA) fs.mkdirSync(SAIDA, { recursive: true });
+const browser = await chromium.launch();
+const erros = [];
+let passos = 0;
+const ok = (m) => { passos++; console.log("✓", m); };
+
+async function novaPagina(opts = { viewport: { width: 1440, height: 900 } }) {
+  const ctx = await browser.newContext({ ...opts, permissions: ["geolocation"], geolocation: { latitude: -22.91, longitude: -47.06 } });
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => erros.push(String(e)));
+  p.on("console", (m) => { if (m.type() === "error" && !/tile|cartocdn|ERR_|Failed to load resource/i.test(m.text())) erros.push(m.text()); });
+  return p;
+}
+async function foto(p, nome, cheia = false) { if (SAIDA) await p.screenshot({ path: `${SAIDA}/${nome}.png`, fullPage: cheia }); }
+async function entrar(p, nome) {
+  await p.goto(URL);
+  await p.getByRole("button", { name: new RegExp(nome) }).click();
+  await p.locator(".kpis").waitFor();
+}
+const kpi = async (p, rotulo) => Number(await p.locator(".kpi", { hasText: rotulo }).locator(".kpi-valor").innerText());
+
+// ── Supervisor ──
+const p = await novaPagina();
+await p.goto(URL);
+await p.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+await p.goto(URL);
+await foto(p, "01-login");
+await entrar(p, "Ana");
+ok("login demo como supervisor");
+assert.match(await p.locator(".faixa-demo").innerText(), /fictícios/);
+const abertos = await kpi(p, "Chamados abertos");
+const criticos = await kpi(p, "Críticos");
+assert.ok(abertos > 10 && criticos > 0, `kpis ${abertos}/${criticos}`);
+const nCards = await p.locator(".grade-cards .card-veiculo").count();
+assert.equal(nCards, abertos, "um card por chamado aberto");
+ok(`dashboard: ${abertos} abertos, ${criticos} críticos, ${nCards} cards`);
+await p.waitForTimeout(400);
+await foto(p, "02-dashboard");
+
+// borda = cor do atendente; selo de alerta separado
+const primeiro = p.locator(".card-veiculo").first();
+const borda = await primeiro.evaluate((e) => getComputedStyle(e).borderTopColor);
+assert.ok(await primeiro.locator(".pill-alerta.nivel-critico").count(), "primeiro card é o mais crítico");
+ok(`card ordenado por gravidade; contorno ${borda}`);
+
+// filtros
+await p.locator(".kpi", { hasText: "Críticos" }).click();
+assert.equal(await p.locator(".grade-cards .card-veiculo").count(), criticos);
+await p.locator(".kpi", { hasText: "Críticos" }).click();
+await p.getByRole("button", { name: /Carlos/ }).first().click();
+const doCarlos = await p.locator(".grade-cards .card-veiculo").count();
+const coresCarlos = await p.locator(".grade-cards .card-veiculo").evaluateAll((els) => [...new Set(els.map((e) => getComputedStyle(e).borderTopColor))]);
+assert.deepEqual(coresCarlos, ["rgb(37, 99, 235)"], "todos os cards do Carlos em azul");
+await p.getByRole("button", { name: /Carlos/ }).first().click();
+await p.getByLabel("Placa").first().fill("DEM0A10");
+assert.equal(await p.locator(".grade-cards .card-veiculo").count(), 1);
+await p.getByRole("button", { name: /Limpar filtros/ }).click();
+ok(`filtros: críticos, atendente (${doCarlos} do Carlos, todos azuis), placa`);
+
+// mapa
+await p.locator('a[href="#/mapa"]').first().click();
+await p.locator(".marcador").first().waitFor();
+const marcadores = await p.locator(".marcador").count();
+assert.ok(marcadores > 5);
+await p.locator(".marcador").last().dispatchEvent("click");
+await p.locator(".painel-mapa").waitFor();
+await p.locator(".painel-mapa .btn-icone").click();
+await p.locator(".mapa-item").first().click();   // também pela lista ao lado do mapa
+await p.locator(".painel-mapa").waitFor();
+assert.match(await p.locator(".painel-mapa").innerText(), /FICTÍCIA/);
+ok(`mapa: ${marcadores} marcadores, painel com posição marcada como fictícia`);
+await foto(p, "03-mapa");
+await p.locator(".painel-mapa").getByRole("button", { name: /Abrir atendimento completo/ }).click();
+await p.locator(".linha-tempo").waitFor();
+ok("painel do mapa abre o atendimento completo");
+
+// novo chamado
+await p.getByRole("button", { name: "+ Novo chamado" }).click();
+await p.getByLabel("Placa *").fill("TST1A23");
+await p.getByLabel("Filial *").selectOption({ label: "Filial Campinas (exemplo)" });
+await p.getByLabel("Tipo de veículo").selectOption({ label: "Cavalo mecânico" });
+await p.getByLabel("Tipo de ocorrência *").selectOption({ label: "Pneu/borracharia" });
+await p.getByLabel("Descrição do problema *").fill("Pneu traseiro estourado (teste automático)");
+await p.getByLabel("Nome").first().fill("Motorista Teste");
+await p.getByRole("button", { name: /Usar a localização/ }).click();
+await p.waitForFunction(() => document.querySelector('input[placeholder="-23.5505"]')?.value);
+await p.locator('input[type=file]').setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a", "hex") });
+await foto(p, "04-novo-chamado", true);
+await p.getByRole("button", { name: "Abrir chamado" }).click();
+await p.locator(".detalhe-topo").waitFor();
+const titulo = await p.locator(".detalhe-topo h1").innerText();
+assert.match(titulo, /TST-1A23/);
+assert.match(titulo, /#1023/);
+assert.match(await p.locator(".linha-tempo").innerText(), /Chamado aberto/);
+assert.match(await p.locator(".bloco", { hasText: "Fotos e documentos" }).innerText(), /foto\.png/);
+ok("novo chamado #1023 com número automático, localização do aparelho e anexo");
+
+// atribuir responsável → contorno muda de cor
+const cor0 = await p.locator(".detalhe-topo").evaluate((e) => getComputedStyle(e).borderTopColor);
+await p.getByRole("button", { name: /ADICIONAR ATUALIZAÇÃO/ }).click();
+await p.getByRole("radio", { name: "Trocar responsável" }).click();
+await p.getByLabel("Responsável").selectOption({ label: "● André" });
+await p.getByRole("button", { name: "Registrar" }).click();
+await p.locator(".modal").waitFor({ state: "detached" });
+const cor1 = await p.locator(".detalhe-topo").evaluate((e) => getComputedStyle(e).borderTopColor);
+assert.notEqual(cor0, cor1);
+assert.equal(cor1, "rgb(124, 58, 237)", "roxo do André");
+await p.getByRole("button", { name: /ADICIONAR ATUALIZAÇÃO/ }).click();
+await p.getByRole("radio", { name: "Trocar responsável" }).click();
+await p.getByLabel("Responsável").selectOption({ label: "● Ricardo" });
+await p.getByRole("button", { name: "Registrar" }).click();
+await p.locator(".modal").waitFor({ state: "detached" });
+assert.equal(await p.locator(".detalhe-topo").evaluate((e) => getComputedStyle(e).borderTopColor), "rgb(234, 88, 12)", "laranja do Ricardo");
+ok("troca de responsável muda o contorno automaticamente (cinza → roxo → laranja)");
+
+// etapas + justificativa + observação + correção
+for (const etapa of ["Deslocamento iniciado", "Chegada ao local"]) {
+  await p.getByRole("button", { name: /ADICIONAR ATUALIZAÇÃO/ }).click();
+  await p.getByLabel("Nova etapa").selectOption({ label: etapa });
+  await p.getByLabel("Descrição *").fill(`Teste: ${etapa}`);
+  await p.getByRole("button", { name: "Registrar" }).click();
+  await p.locator(".modal").waitFor({ state: "detached" });
+}
+await p.getByRole("button", { name: /ADICIONAR ATUALIZAÇÃO/ }).click();
+await p.getByRole("radio", { name: "Observação administrativa" }).click();
+assert.match(await p.locator(".dica-relogio").innerText(), /NÃO zera/);
+await p.getByLabel("Descrição *").fill("Cliente ligou pedindo previsão");
+await p.getByRole("button", { name: "Registrar" }).click();
+await p.locator(".modal").waitFor({ state: "detached" });
+const itens = p.locator(".lt-item");
+assert.match(await itens.first().innerText(), /não zera/i);
+await p.getByRole("button", { name: /ADICIONAR ATUALIZAÇÃO/ }).click();
+await p.getByRole("radio", { name: "Justificativa de espera" }).click();
+await p.getByLabel("Motivo da espera *").fill("Aguardando pneu do fornecedor");
+await p.getByRole("button", { name: "Registrar" }).click();
+await p.locator(".modal").waitFor({ state: "detached" });
+assert.match(await p.locator(".tempos").innerText(), /suspenso/);
+await p.locator(".lt-item", { hasText: "Teste: Deslocamento" }).getByRole("button", { name: "Corrigir" }).click();
+await p.getByLabel("Descrição *").fill("Correção: saída foi às 14h");
+await p.getByRole("button", { name: "Registrar" }).click();
+await p.locator(".modal").waitFor({ state: "detached" });
+assert.ok(await p.locator(".lt-item.corrigido", { hasText: "Teste: Deslocamento" }).count(), "original mantido e marcado");
+assert.equal(await p.locator(".etapas li.atual .etapa-nome").innerText(), "Chegada ao local");
+ok("linha do tempo: etapas, observação (não zera), justificativa (suspende), correção (original mantido)");
+
+// custo
+await p.getByRole("button", { name: "+ Lançar custo" }).click();
+await p.getByLabel("Valor (R$)").fill("1.250,50");
+await p.getByRole("button", { name: "Salvar" }).click();
+await p.locator(".modal").waitFor({ state: "detached" });
+assert.match(await p.locator(".bloco", { hasText: "Custos" }).innerText(), /1\.250,50/);
+ok("custo lançado no atendimento");
+await foto(p, "05-atendimento", true);
+
+// reportar veículo
+await p.getByRole("button", { name: /REPORTAR VEÍCULO/ }).click();
+await p.getByLabel("Placa").fill("DEM5F15");
+await p.getByRole("button", { name: "Consultar" }).click();
+await p.locator(".ficha-veiculo").waitFor();
+assert.match(await p.locator(".reportar-grade").innerText(), /Reincidência/);
+await p.getByLabel("Descrição *").fill("Barulho na suspensão (teste)");
+await p.getByRole("button", { name: "+ Adicionar campo" }).click();
+await p.getByLabel("Nome do campo").fill("Ponto de parada");
+await p.getByLabel("Valor do campo").fill("Posto km 90");
+await p.getByRole("button", { name: "Registrar reporte" }).click();
+await p.locator(".historico-placa li", { hasText: "Barulho na suspensão" }).waitFor();
+assert.match(await p.locator(".historico-placa li", { hasText: "Barulho" }).innerText(), /Ana \(Supervisora\)[\s\S]*Ponto de parada/);
+ok("reportar veículo: consulta, histórico/reincidência, reporte com usuário logado e campo personalizado");
+await foto(p, "06-reportar", true);
+
+// cadastros: cor exclusiva e novo tipo de ocorrência
+await p.goto(URL + "#/cadastros/atendentes/novo");
+await p.getByLabel("Nome *").fill("Novo Atendente");
+await p.getByLabel("E-mail (login) *").fill("novo@exemplo.invalid");
+await p.getByLabel("Cor do atendente").fill("#2563eb");
+await p.getByRole("button", { name: "Salvar" }).click();
+assert.match(await p.locator(".modal .erro-texto").innerText(), /Carlos/);
+await p.getByLabel("Cor do atendente").fill("#0891b2");
+await p.getByRole("button", { name: "Salvar" }).click();
+await p.locator(".modal").waitFor({ state: "detached" });
+assert.ok(await p.locator("td", { hasText: "Novo Atendente" }).count());
+await p.goto(URL + "#/cadastros/tipos_ocorrencia/novo");
+await p.getByLabel("Nome *").fill("Pane seca");
+await p.getByRole("button", { name: "Salvar" }).click();
+await p.locator(".modal").waitFor({ state: "detached" });
+await p.goto(URL + "#/cadastros/veiculos/novo");
+await p.getByLabel("Placa *").fill("XX1");
+await p.getByRole("button", { name: "Salvar" }).click();
+assert.match(await p.locator(".modal .erro-texto").innerText(), /Preencha|inválida/);
+await p.keyboard.press("Escape");
+ok("cadastros: cor repetida recusada, atendente e tipo de ocorrência criados, placa inválida recusada");
+await p.goto(URL + "#/cadastros/tipos_veiculo");
+await foto(p, "07-cadastros");
+
+// configurações: limites mudam os alertas
+await p.goto(URL + "#/configuracoes");
+await p.getByLabel("Atenção", { exact: true }).fill("200");
+await p.getByRole("button", { name: "Salvar configurações" }).click();
+assert.match(await p.locator(".erro-texto").innerText(), /crescer/);
+await p.getByLabel("Atenção", { exact: true }).fill("500"); await p.getByLabel("Alerta", { exact: true }).fill("600"); await p.getByLabel("Crítico", { exact: true }).fill("700");
+await p.getByRole("button", { name: "Salvar configurações" }).click();
+await p.goto(URL + "#/dashboard");
+assert.equal(await kpi(p, "Críticos"), 0, "com limites altos não há críticos");
+await p.goto(URL + "#/configuracoes");
+await p.getByLabel("Atenção", { exact: true }).fill("30"); await p.getByLabel("Alerta", { exact: true }).fill("60"); await p.getByLabel("Crítico", { exact: true }).fill("120");
+await p.getByRole("button", { name: "Salvar configurações" }).click();
+await p.goto(URL + "#/dashboard");
+assert.equal(await kpi(p, "Críticos"), criticos);
+ok("limites de alerta configuráveis: validação e recálculo dos níveis");
+
+// relatórios, frota, auditoria, notificações
+await p.goto(URL + "#/relatorios");
+await p.getByRole("button", { name: "Por atendente" }).click();
+assert.ok(await p.locator(".tabela tbody tr").count() > 3);
+const [xlsx] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "⤓ Excel" }).click()]);
+const [pdf] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "⤓ PDF" }).click()]);
+assert.match(xlsx.suggestedFilename(), /\.xlsx$/); assert.match(pdf.suggestedFilename(), /\.pdf$/);
+const tam = (await fs.promises.stat(await xlsx.path())).size;
+assert.ok(tam > 3000, "excel com conteúdo");
+ok(`relatórios: abas e exportação Excel (${tam} bytes) e PDF`);
+await foto(p, "08-relatorios");
+await p.goto(URL + "#/frota");
+assert.equal(await p.locator(".tipo-frota").count(), 8);
+await foto(p, "09-frota");
+await p.goto(URL + "#/auditoria");
+assert.ok(await p.locator("td", { hasText: "Ana (Supervisora)" }).count() > 5);
+await p.goto(URL + "#/notificacoes");
+assert.match(await p.locator(".tabela").innerText(), /NÃO ENVIADA/);
+assert.doesNotMatch(await p.locator(".tabela").innerText(), /Enviada\b/);
+ok("frota (8 desenhos), auditoria e notificações (nenhuma marcada como enviada)");
+await foto(p, "10-notificacoes");
+
+// ── Equipe SOS (Carlos) ──
+const e = await novaPagina();
+await e.goto(URL);
+await entrar(e, "Carlos");
+const visiveis = await e.locator(".grade-cards .card-veiculo").evaluateAll((els) => els.map((x) => getComputedStyle(x).borderTopColor));
+assert.ok(visiveis.every((c) => c === "rgb(37, 99, 235)" || c === "rgb(148, 163, 184)"), "equipe vê só os seus e os sem responsável");
+assert.equal(await e.locator('a[href="#/cadastros"]').count(), 0);
+await e.goto(URL + "#/configuracoes");
+assert.match(await e.locator(".vazio").innerText(), /não tem acesso/);
+// assume um chamado sem responsável
+await e.goto(URL + "#/dashboard");
+await e.getByRole("button", { name: /Sem responsável/ }).click();
+await e.locator(".card-veiculo").first().click();
+await e.getByRole("button", { name: "Assumir chamado" }).click();
+await e.locator(".etiqueta.resp", { hasText: "Carlos" }).waitFor();
+await e.getByRole("button", { name: /Enviar minha localização/ }).click();
+await e.locator(".aviso-ok", { hasText: "Localização" }).waitFor();
+ok("equipe: vê só os seus + sem responsável, sem cadastros/config, assume chamado e envia localização");
+
+// ── Filial ──
+const f = await novaPagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+await f.goto(URL);
+await entrar(f, "Filial Campinas");
+const cidades = await f.locator(".card-veiculo dd[title]").evaluateAll((els) => els.map((x) => x.getAttribute("title")).filter((t) => /Filial/.test(t)));
+assert.ok(cidades.length && cidades.every((c) => c === "Filial Campinas (exemplo)"), "filial vê só a sua");
+await foto(f, "11-celular-dashboard");
+await f.locator(".card-veiculo").first().click();
+await f.getByRole("button", { name: /ADICIONAR ATUALIZAÇÃO/ }).click();
+const tipos = await f.locator(".tipos-atualizacao button").allInnerTexts();
+assert.deepEqual(tipos, ["Observação administrativa"], "filial só registra observação");
+await f.keyboard.press("Escape");
+await foto(f, "12-celular-atendimento");
+await f.getByRole("button", { name: "Abrir menu" }).click();
+await foto(f, "13-celular-menu");
+ok("filial (celular): vê só a própria filial e só registra observação");
+
+await browser.close();
+if (erros.length) { console.error("Erros no navegador:\n" + erros.join("\n")); process.exit(1); }
+console.log(`\nTODOS OS ${passos} PASSOS PASSARAM`);

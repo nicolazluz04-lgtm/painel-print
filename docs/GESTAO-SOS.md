@@ -1,0 +1,110 @@
+# Sistema de Gestão SOS
+
+Sistema web para controlar os atendimentos de socorro mecânico e operacional da frota: chamados, cards por atendente,
+mapa operacional, linha do tempo, alertas de tempo sem andamento, reportes por placa, cadastros, custos, relatórios e
+preparo para WhatsApp e GPS. É **independente do painel antigo** (Control Tower SOS): tabelas, funções e site próprios.
+
+- Endereço (depois de publicado): `https://painel-print.vercel.app/sos/`
+- Código: `sos-app/` (React + TypeScript + Vite) → gera `sos/` (site publicado)
+- Banco: `supabase/migrations/101_sos_schema.sql` e `102_sos_storage_cron.sql`
+- Funções: `supabase/functions/sos-usuarios`, `sos-whatsapp`, `sos-gps` (+ `_sos/http.ts`)
+
+## Arquitetura e decisões
+
+```
+Navegador (computador ou celular)
+  └─ sos/ (React, publicado como arquivos estáticos na Vercel e no GitHub Pages)
+       ├─ MODO DEMONSTRAÇÃO: dados fictícios só no navegador (localStorage + IndexedDB)
+       └─ Supabase (PostgreSQL)  ← persistência real
+            ├─ Auth: login individual (e-mail e senha)
+            ├─ sos_* : tabelas relacionais, RLS por perfil, gatilhos de regra e auditoria
+            ├─ Storage: bucket privado sos-anexos (fotos, vídeos, documentos; links de 10 min)
+            ├─ Realtime: chamados, linha do tempo, posições, custos e reportes atualizam sozinhos
+            ├─ pg_cron: sos_verificar_alertas() a cada 5 min (críticos / sem atualização)
+            └─ Edge Functions: sos-usuarios (acessos) · sos-whatsapp (envio) · sos-gps (rastreadores)
+```
+
+| Decisão | Por quê |
+|---|---|
+| **React + Vite (SPA estática)** em vez de Next.js | O site já é publicado como arquivos estáticos (Vercel e GitHub Pages). Uma SPA não precisa de servidor Node e todo o acesso a dados passa pelo Supabase, que já faz login, RLS e tempo real. |
+| **Supabase/PostgreSQL relacional** (não o `kv` do painel antigo) | Chamados, linha do tempo, custos e reportes têm relações e regras que o banco precisa garantir: número automático, histórico que só acrescenta, auditoria e permissões. |
+| **Regras no banco** (gatilhos) e repetidas na tela | A tela não decide se uma atualização zera o relógio, qual é o número do chamado ou quem pode gravar: o banco decide. A mesma regra em `src/domain/` serve para avisar antes e para o modo demonstração. |
+| **Modo demonstração separado** | Permite conhecer e treinar sem tocar em dados reais. Tudo é marcado como fictício (faixa amarela, placas `DEM…`, posições "FICTÍCIA"). Nenhuma mensagem é enviada. |
+| **Leaflet + OpenStreetMap (estilo CARTO)** | Sem chave de API nem custo por carregamento. Trocar por Google Maps ou Mapbox fica restrito a `MapaOperacional.tsx`. |
+| **exceljs e jsPDF carregados sob demanda** | Só baixam quando alguém exporta. |
+
+## Perfis
+
+| Perfil | Vê | Pode |
+|---|---|---|
+| Supervisor | tudo | cadastros, configurações (limites de alerta, WhatsApp, GPS), relatórios, auditoria, atribuir/trocar responsável, atualizar qualquer chamado |
+| Equipe SOS | chamados sob sua responsabilidade e os sem responsável; frota | assumir chamado sem responsável, registrar etapas/andamento/justificativa, custos, enviar localização do celular, reportar |
+| Filial | chamados e veículos da própria filial | abrir chamado da própria filial, observação administrativa, reportar veículo |
+
+A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS de `101_sos_schema.sql` (banco).
+
+## Regras de alerta (item 9)
+
+- Dois relógios: **tempo total** (abertura → liberação) e **tempo sem atualização operacional válida**.
+- Zeram o relógio: mudança de etapa, andamento do serviço e a primeira atribuição de responsável (que muda o status).
+- **Não** zeram: observação administrativa, troca de responsável, correção.
+- Justificativa de espera (ex.: aguardando peça): suspende o relógio até o prazo informado, limitado ao máximo
+  configurado; vencido o prazo, o relógio volta a contar do fim da espera. Pode ser desligada nas Configurações.
+- Níveis: Normal < Atenção (30 min) < Alerta (60 min) < Crítico (120 min) — editáveis pelo supervisor.
+- O alerta continua no card até uma atualização válida ou justificativa; liberado/encerrado sai do monitoramento.
+
+## Cores dos atendentes × alertas
+
+- **Contorno inteiro do card** e **marcador no mapa** = cor do atendente (cadastro de usuários; o sistema recusa cor repetida
+  entre atendentes ativos). Trocar o responsável muda o contorno na hora.
+- **Alerta** = selo retangular preenchido no topo do card (e losango no marcador) + faixa listrada no rodapé quando o
+  veículo está parado (Alerta/Crítico). Nunca usa o contorno.
+
+## Integrações
+
+### WhatsApp Business (item 13)
+Os eventos (novo chamado, responsável atribuído, mudança de status, crítico, sem atualização, liberado) viram linhas em
+`sos_notificacoes`. Enquanto a integração não estiver ativa, o status é **"não enviada · integração não configurada"**.
+Para enviar de verdade:
+1. Conta no WhatsApp Business Platform (Meta), número verificado e token permanente.
+2. `supabase secrets set WHATSAPP_TOKEN=... WHATSAPP_PHONE_ID=... SOS_CRON_TOKEN=<segredo longo>` (e, se for usar modelo aprovado, `WHATSAPP_TEMPLATE=nome`).
+3. `supabase functions deploy sos-whatsapp --no-verify-jwt`
+4. Agendar no banco (SQL Editor), guardando o token no Vault:
+   ```sql
+   select vault.create_secret('<mesmo SOS_CRON_TOKEN>', 'sos_cron_token');
+   select cron.schedule('sos-whatsapp', '* * * * *', $$
+     select net.http_post(url := 'https://<projeto>.supabase.co/functions/v1/sos-whatsapp',
+       headers := jsonb_build_object('x-cron-token', (select decrypted_secret from vault.decrypted_secrets where name = 'sos_cron_token')))
+   $$);
+   ```
+5. Em Configurações: ativar a integração e informar os números de destino.
+
+### GPS / rastreadores (item 5)
+- Hoje: local informado na abertura (com botão "usar a localização deste aparelho") e **"Enviar minha localização"** no
+  celular da equipe SOS (grava em `sos_posicoes`, fonte "celular").
+- Rastreadores: `supabase secrets set SOS_GPS_TOKEN=<segredo>` e `supabase functions deploy sos-gps --no-verify-jwt`.
+  A plataforma do rastreador envia `POST /functions/v1/sos-gps` com `x-gps-token` e
+  `{ "placa": "ABC1D23", "lat": -23.5, "lng": -46.6, "data": "2026-12-16T15:00:00Z" }` (ou `{ "posicoes": [...] }`).
+  A posição é ligada ao chamado em aberto da placa. Depois, marque "Rastreadores integrados" em Configurações.
+- Cada posição mostra a fonte; posições de demonstração aparecem como **FICTÍCIA**.
+
+## Colocar no ar com dados reais
+
+1. Aplicar `supabase/migrations/101_sos_schema.sql` e `102_sos_storage_cron.sql` no projeto Supabase.
+2. Criar o primeiro supervisor (conta no Auth + linha em `sos_usuarios` com `perfil = 'supervisor'`, ver fim do 101).
+3. `supabase functions deploy sos-usuarios` (para o supervisor criar os acessos pela tela de Usuários).
+4. Preencher `sos-app/public/config.js` com a URL e a chave **publishable** do projeto e gerar o site (`npm run build`).
+5. Cadastrar filiais, atendentes (com cores), motoristas, veículos, marcas e modelos.
+
+## Desenvolvimento e testes
+
+```bash
+cd sos-app && npm install
+npm run dev            # servidor local
+npm test               # regras de alerta, linha do tempo, permissões, relatórios (vitest)
+npm run build          # verifica os tipos e gera ../sos
+python3 -m http.server 5180 --directory ../sos &   # e então:
+URL=http://localhost:5180/ node testes/e2e.mjs      # navegação, filtros, cadastros, alertas e perfis no navegador
+```
+Banco: `PGHOST=<socket> PGPORT=<porta> bash supabase/testes/rodar.sh` testa as migrações num PostgreSQL local descartável
+(permissões por perfil, histórico imutável, relógio de inatividade, notificações).

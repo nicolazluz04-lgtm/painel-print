@@ -1,0 +1,149 @@
+// Estado do sistema na tela: dados carregados, relógio (para os alertas) e ações com checagem de permissão.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { monitorar } from "../domain/alertas";
+import * as P from "../domain/permissoes";
+import { mensagemEvento, normalizarPlaca, type NovaAtualizacao } from "../domain/regras";
+import type { Anexo, Chamado, Colecao, Config, Custo, Dados, EventoNotificacao, Notificacao, Posicao, Reporte, Usuario } from "../domain/tipos";
+import { ErroPermissao, type Armazenamento, type NovoChamado } from "./armazenamento";
+
+export interface Aviso { id: number; tipo: "ok" | "erro" | "info"; texto: string; }
+
+interface Ctx {
+  arm: Armazenamento;
+  eu: Usuario;
+  dados: Dados;
+  agora: Date;
+  avisos: Aviso[];
+  avisar(tipo: Aviso["tipo"], texto: string): void;
+  recarregar(): Promise<void>;
+  abrirChamado(c: NovoChamado, arquivos: File[]): Promise<Chamado>;
+  registrar(chamado: Chamado, a: NovaAtualizacao, arquivos?: File[]): Promise<void>;
+  lancarCusto(chamado: Chamado, c: Omit<Custo, "id" | "chamado_id" | "lancado_por" | "criado_em">): Promise<void>;
+  reportar(r: Omit<Reporte, "id" | "usuario_id" | "usuario_nome" | "criado_em">, arquivos: File[]): Promise<Reporte>;
+  registrarPosicao(chamado: Chamado, lat: number, lng: number, fonte: Posicao["fonte"]): Promise<void>;
+  salvarCadastro<T extends { id: string }>(col: Colecao, row: Partial<T> & { id?: string }): Promise<void>;
+  excluirCadastro(col: Colecao, id: string): Promise<void>;
+  salvarConfig(cfg: Config): Promise<void>;
+  sair(): Promise<void>;
+}
+
+const Contexto = createContext<Ctx | null>(null);
+export function useSOS() { const c = useContext(Contexto); if (!c) throw new Error("fora do provedor"); return c; }
+
+const CADASTROS: Colecao[] = ["usuarios", "filiais", "motoristas", "marcas", "modelos", "tipos_veiculo", "veiculos", "tipos_ocorrencia", "categorias_despesa", "responsaveis"];
+
+export function ProvedorSOS({ arm, dadosIniciais, aoSair, children }: { arm: Armazenamento; dadosIniciais: Dados; aoSair: () => void; children: ReactNode }) {
+  const [dados, setDados] = useState(dadosIniciais);
+  const [agora, setAgora] = useState(() => new Date());
+  const [avisos, setAvisos] = useState<Aviso[]>([]);
+  const seq = useRef(0);
+  const eu = useMemo(() => dados.usuarios.find((u) => u.id === arm.usuario.id) ?? arm.usuario, [dados.usuarios, arm.usuario]);
+
+  const avisar = useCallback((tipo: Aviso["tipo"], texto: string) => {
+    const id = ++seq.current;
+    setAvisos((a) => [...a, { id, tipo, texto }]);
+    setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), tipo === "erro" ? 7000 : 3500);
+  }, []);
+
+  const recarregar = useCallback(async () => { setDados(await arm.carregar()); }, [arm]);
+
+  useEffect(() => {
+    const t = setInterval(() => setAgora(new Date()), 30_000);
+    const parar = arm.assinar(() => { recarregar().catch(() => {}); });
+    return () => { clearInterval(t); parar(); };
+  }, [arm, recarregar]);
+
+  // Modo demonstração: o navegador do supervisor faz o papel do agendador do banco (sos_verificar_alertas).
+  useEffect(() => {
+    if (arm.modo !== "demo" || eu.perfil !== "supervisor") return;
+    const novos = dados.chamados.flatMap((c) => {
+      const m = monitorar(c, dados.config, agora);
+      const ev: EventoNotificacao | null = m.nivel === "critico" ? "chamado_critico" : m.nivel === "alerta" ? "sem_atualizacao" : null;
+      if (!ev || !dados.config.whatsapp_eventos.includes(ev)) return [];
+      const ref = Math.max(Date.parse(c.ultima_valida_em), c.espera_ate ? Date.parse(c.espera_ate) : 0);
+      if (dados.notificacoes.some((n) => n.chamado_id === c.id && n.evento === ev && Date.parse(n.criado_em) >= ref)) return [];
+      return [{ ev, c }];
+    });
+    if (!novos.length) return;
+    (async () => {
+      for (const { ev, c } of novos) {
+        await arm.inserir<Notificacao>("notificacoes", { evento: ev, chamado_id: c.id, destino: dados.config.whatsapp_destinos || "—", mensagem: mensagemEvento(ev, c),
+          status: "nao_configurado", criado_em: new Date().toISOString(), detalhe: "Modo demonstração: nenhuma mensagem é enviada." });
+      }
+      await recarregar();
+    })().catch(() => {});
+  }, [agora, arm, eu.perfil]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function enviarAnexos(arquivos: File[], vinculo: Partial<Pick<Anexo, "chamado_id" | "atualizacao_id" | "reporte_id">>) {
+    for (const f of arquivos) {
+      const caminho = await arm.enviarArquivo(f);
+      await arm.inserir<Anexo>("anexos", { chamado_id: vinculo.chamado_id ?? null, atualizacao_id: vinculo.atualizacao_id ?? null, reporte_id: vinculo.reporte_id ?? null,
+        nome: f.name, mime: f.type, tamanho: f.size, caminho, enviado_por: eu.nome, criado_em: new Date().toISOString() });
+    }
+  }
+
+  const ctx: Ctx = {
+    arm, eu, dados, agora, avisos, avisar, recarregar,
+    async abrirChamado(c, arquivos) {
+      if (!P.podeAbrirChamado(eu, c.filial_id)) throw new ErroPermissao("A filial só abre chamados dos próprios veículos.");
+      if (c.atendente_id && eu.perfil === "filial") c = { ...c, atendente_id: null };
+      const novo = await arm.abrirChamado({ ...c, placa: normalizarPlaca(c.placa) });
+      if (arquivos.length) await enviarAnexos(arquivos, { chamado_id: novo.id });
+      await recarregar();
+      return novo;
+    },
+    async registrar(chamado, a, arquivos = []) {
+      const pode = a.tipo === "observacao" || a.tipo === "correcao" ? P.podeObservar(eu, chamado)
+        : a.tipo === "atribuicao" ? P.podeAtribuir(eu, chamado, a.atendente_id ?? null)
+        : P.podeAtualizarChamado(eu, chamado);
+      if (!pode) throw new ErroPermissao();
+      const { atualizacaoId } = await arm.registrarAtualizacao(chamado.id, a);
+      if (a.lat != null && a.lng != null && a.tipo !== "observacao") {
+        await arm.inserir<Posicao>("posicoes", { chamado_id: chamado.id, placa: chamado.placa, lat: a.lat, lng: a.lng, fonte: "celular", registrado_em: new Date().toISOString(), usuario_nome: eu.nome }).catch(() => {});
+      }
+      if (arquivos.length) await enviarAnexos(arquivos, { chamado_id: chamado.id, atualizacao_id: atualizacaoId });
+      await recarregar();
+    },
+    async lancarCusto(chamado, c) {
+      if (!P.podeLancarCusto(eu, chamado)) throw new ErroPermissao();
+      if (!(c.valor >= 0)) throw new Error("Valor inválido.");
+      await arm.inserir<Custo>("custos", { ...c, chamado_id: chamado.id, lancado_por: eu.nome, criado_em: new Date().toISOString() });
+      await recarregar();
+    },
+    async reportar(r, arquivos) {
+      const novo = await arm.inserir<Reporte>("reportes", { ...r, placa: normalizarPlaca(r.placa), usuario_id: eu.id, usuario_nome: eu.nome, criado_em: new Date().toISOString() });
+      if (arquivos.length) await enviarAnexos(arquivos, { reporte_id: novo.id, chamado_id: r.chamado_id });
+      await recarregar();
+      return novo;
+    },
+    async registrarPosicao(chamado, lat, lng, fonte) {
+      if (!P.podeAtualizarChamado(eu, chamado)) throw new ErroPermissao();
+      await arm.inserir<Posicao>("posicoes", { chamado_id: chamado.id, placa: chamado.placa, lat, lng, fonte, registrado_em: new Date().toISOString(), usuario_nome: eu.nome });
+      await recarregar();
+    },
+    async salvarCadastro(col, row) {
+      if (!P.podeEditarCadastros(eu) || !CADASTROS.includes(col)) throw new ErroPermissao();
+      if (row.id && (dados[col] as { id: string }[]).some((x) => x.id === row.id)) await arm.atualizar(col, row.id, row);
+      else await arm.inserir(col, row as never);
+      await recarregar();
+    },
+    async excluirCadastro(col, id) {
+      if (!P.podeEditarCadastros(eu) || !CADASTROS.includes(col)) throw new ErroPermissao();
+      await arm.remover(col, id);
+      await recarregar();
+    },
+    async salvarConfig(cfg) {
+      if (!P.podeConfigurar(eu)) throw new ErroPermissao();
+      await arm.salvarConfig(cfg);
+      await recarregar();
+    },
+    async sair() { await arm.sair(); aoSair(); },
+  };
+  return <Contexto.Provider value={ctx}>{children}</Contexto.Provider>;
+}
+
+/** Chamados que o usuário logado enxerga (mesma regra do RLS). */
+export function useChamadosVisiveis() {
+  const { dados, eu } = useSOS();
+  return useMemo(() => dados.chamados.filter((c) => P.podeVerChamado(eu, c)), [dados.chamados, eu]);
+}

@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import { formatarDuracao, monitorar, nivelPorMinutos, registroValido, validarLimites } from "./alertas";
+import { aplicarAtualizacao, eventosDaMudanca, normalizarPlaca, placaValida, situacao, validarAtualizacao } from "./regras";
+import { podeAtribuir, podeAtualizarChamado, podeVerChamado, podeVerTela } from "./permissoes";
+import { CONFIG_PADRAO, type Chamado, type Usuario } from "./tipos";
+import { dadosDeExemplo } from "../data/exemplo";
+import { montarRelatorio, reincidencias, tempoAtendimentoMin } from "../lib/relatorios";
+
+const agora = new Date("2026-12-16T15:00:00Z");
+const atras = (min: number) => new Date(agora.getTime() - min * 60000).toISOString();
+const chamado = (p: Partial<Chamado> = {}): Chamado => ({
+  id: "c", numero: 1, veiculo_id: null, placa: "ABC1D23", filial_id: "f1", motorista_nome: "", motorista_telefone: "", tipo_veiculo_id: null, km: null,
+  local_descricao: "", lat: null, lng: null, tipo_ocorrencia_id: null, descricao: "x", aberto_em: atras(200), aberto_por: null, atendente_id: "carlos",
+  prioridade: "media", etapa: "execucao", ultima_valida_em: atras(10), espera_ate: null, espera_motivo: null, liberado_em: null, encerrado_em: null, ...p,
+});
+const cfg = CONFIG_PADRAO;
+
+describe("níveis de alerta (30/60/120 min)", () => {
+  it.each([[0, "normal"], [29, "normal"], [30, "atencao"], [59, "atencao"], [60, "alerta"], [119, "alerta"], [120, "critico"], [999, "critico"]])("%i min → %s", (m, n) => {
+    expect(nivelPorMinutos(m, cfg)).toBe(n);
+  });
+  it("usa os limites configurados pelo supervisor", () => {
+    expect(nivelPorMinutos(20, { ...cfg, limite_atencao: 15, limite_alerta: 25, limite_critico: 40 })).toBe("atencao");
+    expect(nivelPorMinutos(40, { ...cfg, limite_atencao: 15, limite_alerta: 25, limite_critico: 40 })).toBe("critico");
+  });
+  it("valida limites crescentes", () => {
+    expect(validarLimites({ limite_atencao: 30, limite_alerta: 60, limite_critico: 120 })).toBeNull();
+    expect(validarLimites({ limite_atencao: 60, limite_alerta: 60, limite_critico: 120 })).toMatch(/crescer/);
+    expect(validarLimites({ limite_atencao: 0, limite_alerta: 60, limite_critico: 120 })).toMatch(/maiores/);
+  });
+});
+
+describe("monitoramento: tempo total × tempo sem atualização", () => {
+  it("separa os dois relógios", () => {
+    const m = monitorar(chamado({ aberto_em: atras(200), ultima_valida_em: atras(70) }), cfg, agora);
+    expect(m.minutosTotal).toBe(200);
+    expect(m.minutosSemAtualizacao).toBe(70);
+    expect(m.nivel).toBe("alerta");
+  });
+  it("liberado não alerta e o tempo total para na liberação", () => {
+    const m = monitorar(chamado({ etapa: "liberado", liberado_em: atras(50), ultima_valida_em: atras(500) }), cfg, agora);
+    expect(m.nivel).toBe("liberado");
+    expect(m.minutosTotal).toBe(150);
+  });
+  it("espera justificada suspende o relógio e, vencida, volta a contar do fim da espera", () => {
+    expect(monitorar(chamado({ ultima_valida_em: atras(300), espera_ate: atras(-30) }), cfg, agora)).toMatchObject({ nivel: "normal", emEsperaJustificada: true });
+    expect(monitorar(chamado({ ultima_valida_em: atras(300), espera_ate: atras(45) }), cfg, agora)).toMatchObject({ nivel: "atencao", minutosSemAtualizacao: 45 });
+  });
+  it("sem a regra de justificativa, a espera não conta", () => {
+    expect(monitorar(chamado({ ultima_valida_em: atras(300), espera_ate: atras(-30) }), { ...cfg, justificativa_suspende: false }, agora).nivel).toBe("critico");
+  });
+  it("formata durações", () => {
+    expect(formatarDuracao(45)).toBe("45min");
+    expect(formatarDuracao(125)).toBe("2h05");
+    expect(formatarDuracao(60 * 26)).toBe("1d 2h");
+  });
+});
+
+describe("linha do tempo", () => {
+  it("observação administrativa NÃO zera o relógio", () => {
+    expect(registroValido("observacao", cfg)).toBe(false);
+    const r = aplicarAtualizacao(chamado({ ultima_valida_em: atras(90) }), { tipo: "observacao", descricao: "cobrando" }, cfg, agora);
+    expect(r.valida).toBe(false);
+    expect(r.patch.ultima_valida_em).toBeUndefined();
+  });
+  it("andamento operacional e mudança de etapa zeram", () => {
+    expect(aplicarAtualizacao(chamado(), { tipo: "operacional", descricao: "trocando peça" }, cfg, agora).patch.ultima_valida_em).toBe(agora.toISOString());
+    const e = aplicarAtualizacao(chamado(), { tipo: "etapa", etapa: "liberado", descricao: "ok" }, cfg, agora);
+    expect(e.patch).toMatchObject({ etapa: "liberado", liberado_em: agora.toISOString(), ultima_valida_em: agora.toISOString() });
+  });
+  it("justificativa limita o prazo ao máximo configurado", () => {
+    const r = aplicarAtualizacao(chamado(), { tipo: "justificativa", descricao: "peça", espera_ate: new Date(agora.getTime() + 10 * 3600_000).toISOString() }, cfg, agora);
+    expect(Date.parse(r.espera_ate!) - agora.getTime()).toBe(cfg.justificativa_max_min * 60000);
+    expect(r.patch.espera_motivo).toBe("peça");
+  });
+  it("troca de responsável não zera; a primeira atribuição muda o status e zera", () => {
+    expect(aplicarAtualizacao(chamado(), { tipo: "atribuicao", atendente_id: "marcos", descricao: "" }, cfg, agora)).toMatchObject({ valida: false, patch: { atendente_id: "marcos" } });
+    expect(aplicarAtualizacao(chamado({ etapa: "aberto", atendente_id: null }), { tipo: "atribuicao", atendente_id: "marcos", descricao: "" }, cfg, agora))
+      .toMatchObject({ valida: true, patch: { etapa: "responsavel_atribuido" } });
+  });
+  it("valida registros", () => {
+    expect(validarAtualizacao(chamado(), { tipo: "etapa", etapa: "execucao", descricao: "x" })).toMatch(/já está/);
+    expect(validarAtualizacao(chamado(), { tipo: "operacional", descricao: "  " })).toMatch(/Descreva/);
+    expect(validarAtualizacao(chamado({ etapa: "encerrado" }), { tipo: "operacional", descricao: "x" })).toMatch(/encerrado/);
+    expect(validarAtualizacao(chamado({ etapa: "encerrado" }), { tipo: "observacao", descricao: "x" })).toBeNull();
+  });
+  it("gera os eventos de notificação", () => {
+    expect(eventosDaMudanca(null, chamado())).toEqual(["novo_chamado"]);
+    expect(eventosDaMudanca(chamado({ atendente_id: null }), chamado({ atendente_id: "x", etapa: "responsavel_atribuido" }))).toEqual(["responsavel_atribuido", "mudanca_status"]);
+    expect(eventosDaMudanca(chamado(), chamado({ etapa: "liberado" }))).toEqual(["veiculo_liberado"]);
+  });
+  it("situação resumida", () => {
+    expect(situacao(chamado({ etapa: "aberto" }))).toBe("aguardando_atendimento");
+    expect(situacao(chamado({ etapa: "aguardando" }))).toBe("aguardando_peca");
+    expect(situacao(chamado({ etapa: "deslocamento" }))).toBe("em_atendimento");
+  });
+  it("placas antigas e Mercosul", () => {
+    expect(placaValida("abc-1234")).toBe(true);
+    expect(placaValida("ABC1D23")).toBe(true);
+    expect(placaValida("AB12345")).toBe(false);
+    expect(normalizarPlaca("abc-1d23")).toBe("ABC1D23");
+  });
+});
+
+describe("permissões por perfil", () => {
+  const u = (p: Partial<Usuario>): Usuario => ({ id: "u", nome: "", email: "", perfil: "equipe", cor: "#000000", atendente: true, filial_id: null, telefone: "", ativo: true, ...p });
+  const sup = u({ id: "sup", perfil: "supervisor" }), carlos = u({ id: "carlos" }), fil = u({ id: "fil", perfil: "filial", filial_id: "f1", atendente: false });
+  it("telas", () => {
+    expect(podeVerTela(sup, "configuracoes")).toBe(true);
+    expect(podeVerTela(carlos, "cadastros")).toBe(false);
+    expect(podeVerTela(fil, "relatorios")).toBe(false);
+  });
+  it("equipe vê os seus e os sem responsável; filial vê a sua filial", () => {
+    expect(podeVerChamado(carlos, chamado({ atendente_id: "carlos" }))).toBe(true);
+    expect(podeVerChamado(carlos, chamado({ atendente_id: null }))).toBe(true);
+    expect(podeVerChamado(carlos, chamado({ atendente_id: "marcos" }))).toBe(false);
+    expect(podeVerChamado(fil, chamado({ filial_id: "f2" }))).toBe(false);
+  });
+  it("só supervisor ou responsável atualizam; equipe só assume sem responsável", () => {
+    expect(podeAtualizarChamado(carlos, chamado({ atendente_id: "marcos" }))).toBe(false);
+    expect(podeAtualizarChamado(fil, chamado())).toBe(false);
+    expect(podeAtribuir(carlos, chamado({ atendente_id: null }), "carlos")).toBe(true);
+    expect(podeAtribuir(carlos, chamado({ atendente_id: "marcos" }), "carlos")).toBe(false);
+  });
+});
+
+describe("dados de exemplo e relatórios", () => {
+  const d = dadosDeExemplo(agora);
+  it("todos os dados de exemplo são marcados como fictícios", () => {
+    expect(d.chamados.every((c) => c.demo && c.placa.startsWith("DEM"))).toBe(true);
+    expect(d.posicoes.every((p) => p.fonte === "demo")).toBe(true);
+    expect(d.usuarios.every((u) => u.email.endsWith("@exemplo.invalid"))).toBe(true);
+  });
+  it("cores dos atendentes são exclusivas", () => {
+    const cores = d.usuarios.filter((u) => u.atendente).map((u) => u.cor);
+    expect(new Set(cores).size).toBe(cores.length);
+  });
+  it("cobre todos os níveis de alerta e situações", () => {
+    const niveis = new Set(d.chamados.map((c) => monitorar(c, d.config, agora).nivel));
+    for (const n of ["normal", "atencao", "alerta", "critico", "liberado"]) expect(niveis).toContain(n);
+    expect(d.chamados.some((c) => monitorar(c, d.config, agora).emEsperaJustificada)).toBe(true);
+  });
+  it("relatório agrega por filial, atendente e reincidência", () => {
+    const r = montarRelatorio(d, { de: "", ate: "", filial: "", atendente: "", ocorrencia: "", placa: "" });
+    expect(r.resumo.chamados).toBe(d.chamados.length);
+    expect(r.porFilial.reduce((s, x) => s + x.chamados, 0)).toBe(d.chamados.length);
+    expect(r.resumo.custoTotal).toBeCloseTo(d.custos.reduce((s, x) => s + x.valor, 0), 2);
+    expect(r.reincidencia.length).toBeGreaterThan(0);
+    expect(tempoAtendimentoMin(chamado({ etapa: "liberado", aberto_em: atras(100), liberado_em: atras(40) }))).toBe(60);
+    expect(reincidencias([chamado(), chamado({ id: "c2" })], [], 2)[0]).toMatchObject({ placa: "ABC1D23", total: 2 });
+  });
+});

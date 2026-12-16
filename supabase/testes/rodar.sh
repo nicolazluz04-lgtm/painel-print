@@ -4,7 +4,7 @@
 # Uso: PGHOST=/caminho/do/socket PGPORT=5499 bash supabase/testes/rodar.sh
 set -e; cd "$(dirname "$0")"
 psql -U postgres -v ON_ERROR_STOP=1 -q -c "drop database if exists sos_teste" -c "create database sos_teste"
-for f in stub_supabase.sql ../migrations/101_sos_schema.sql ../migrations/101_sos_schema.sql sos_teste.sql; do
+for f in stub_supabase.sql ../migrations/101_sos_schema.sql ../migrations/101_sos_schema.sql ../migrations/103_sos_financeiro.sql ../migrations/103_sos_financeiro.sql sos_teste.sql sos_teste_financeiro.sql; do
   PGOPTIONS='-c client_min_messages=warning' psql -U postgres -d sos_teste -v ON_ERROR_STOP=1 -q -X -t -f "$f" | grep -v '^\s*$' || true
   [ "${PIPESTATUS[0]}" = 0 ] || { echo "FALHOU em $f"; exit 1; }
 done

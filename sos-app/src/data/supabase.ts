@@ -70,7 +70,7 @@ export function criarSupabase(usuario: Usuario): Armazenamento {
     async carregar(): Promise<Dados> {
       const sup = usuario.perfil === "supervisor";
       const [usuarios, filiais, motoristas, marcas, modelos, tipos_veiculo, veiculos, tipos_ocorrencia, categorias_despesa, responsaveis,
-        chamados, atualizacoes, anexos, reportes, custos, posicoes, notificacoes, auditoria, cfg] = await Promise.all([
+        chamados, atualizacoes, anexos, reportes, custos, posicoes, notificacoes, auditoria, cfg, pagamentos] = await Promise.all([
         todos("usuarios"), todos("filiais"), todos("motoristas"), todos("marcas"), todos("modelos"), todos("tipos_veiculo"), todos("veiculos"),
         todos("tipos_ocorrencia"), todos("categorias_despesa"), todos("responsaveis"),
         todos("chamados", { coluna: "aberto_em", limite: 5000 }), todos("atualizacoes", { coluna: "criado_em", limite: 20000 }),
@@ -79,11 +79,13 @@ export function criarSupabase(usuario: Usuario): Armazenamento {
         sup ? todos("notificacoes", { coluna: "criado_em", limite: 500 }) : Promise.resolve([]),
         sup ? todos("auditoria", { coluna: "criado_em", limite: 1000 }) : Promise.resolve([]),
         sb().from("sos_config").select("*").eq("id", 1).maybeSingle(),
+        todos("pagamentos", { coluna: "criado_em", limite: 5000 }),
       ]);
       const config: Config = { ...CONFIG_PADRAO, ...((cfg.data as Partial<Config>) ?? {}) };
       return { usuarios, filiais, motoristas, marcas, modelos, tipos_veiculo, veiculos, tipos_ocorrencia, categorias_despesa, responsaveis,
         chamados, atualizacoes, anexos, reportes, custos: (custos as { valor: number | string }[]).map((c) => ({ ...c, valor: Number(c.valor) })),
-        posicoes, notificacoes, auditoria, config } as Dados;
+        posicoes, notificacoes, auditoria, config,
+        pagamentos: (pagamentos as { valor: number | string }[]).map((p) => ({ ...p, valor: Number(p.valor) })) } as Dados;
     },
     async inserir<T extends { id: string }>(col: Colecao, row: Omit<T, "id"> & { id?: string }) {
       const r = await sb().from(tabela(col)).insert({ ...row, id: row.id ?? novoId() }).select().single();
@@ -138,7 +140,7 @@ export function criarSupabase(usuario: Usuario): Armazenamento {
       let t: ReturnType<typeof setTimeout> | undefined;
       const adiar = () => { clearTimeout(t); t = setTimeout(aoMudar, 400); };
       const canal = sb().channel(`sos-${novoId()}`);
-      for (const tb of ["sos_chamados", "sos_atualizacoes", "sos_posicoes", "sos_custos", "sos_reportes"]) {
+      for (const tb of ["sos_chamados", "sos_atualizacoes", "sos_posicoes", "sos_custos", "sos_reportes", "sos_pagamentos"]) {
         canal.on("postgres_changes", { event: "*", schema: "public", table: tb }, adiar);
       }
       canal.subscribe();

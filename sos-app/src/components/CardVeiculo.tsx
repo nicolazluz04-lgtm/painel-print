@@ -8,7 +8,9 @@ import type { ChamadoVisao } from "../lib/visao";
 import { PillAlerta } from "./ui";
 import { VehicleIcon } from "./VehicleIcon";
 import { faseDoCard, FASES_CARD, formatarPlaca } from "../domain/regras";
-import { podeAtualizarChamado } from "../domain/permissoes";
+import { podeAtualizarChamado, podeSolicitarPagamento } from "../domain/permissoes";
+import { ModalSolicitarPagamento } from "./Pagamentos";
+import { NOME_STATUS_PAGAMENTO } from "../domain/financeiro";
 import { Modal } from "./ui";
 import { useState } from "react";
 import { useSOS } from "../data/store";
@@ -20,6 +22,9 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
   const { dados, eu } = useSOS();
   const [reportando, setReportando] = useState(false);
   const [mudarPara, setMudarPara] = useState<number | null>(null);
+  const [pagando, setPagando] = useState(false);
+  const pagto = dados.pagamentos.filter((p) => p.chamado_id === c.id).sort((a, b) => b.criado_em.localeCompare(a.criado_em))[0];
+  const podePagar = podeSolicitarPagamento(eu, c) && (!pagto || pagto.status === "recusado");
   const fase = faseDoCard(c.etapa);
   const podeMudar = podeAtualizarChamado(eu, c) && c.etapa !== "encerrado" && c.etapa !== "cancelado";
   const qtdReportes = dados.reportes.filter((r) => r.placa === c.placa).length;
@@ -68,9 +73,12 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
           title="Escrever sobre o andamento deste carro" aria-label={`Report da placa ${c.placa}`}>
           ✎ Report{qtdReportes > 0 && <span className="cv-qtd">{qtdReportes}</span>}
         </button>
+        {podePagar && <button type="button" className="cv-btn-pagar" onClick={(e) => { e.stopPropagation(); setPagando(true); }} title="Pedir ao financeiro o pagamento do prestador">$ Solicitar pagamento</button>}
+        {pagto && !podePagar && <span className={`cv-pagto st-${pagto.status}`} title={`Pagamento #${pagto.numero}`}>$ {NOME_STATUS_PAGAMENTO[pagto.status]}</span>}
         {c.demo && <span className="cv-demo" title="Dado fictício de demonstração">EXEMPLO</span>}
       </div>
     </div>
+    {pagando && <ModalSolicitarPagamento c={c} aoFechar={() => setPagando(false)} />}
     {mudarPara != null && <ModalFase v={v} indice={mudarPara} aoFechar={() => setMudarPara(null)} />}
     {reportando && <ModalReporteRapido placa={c.placa} c={c} aoFechar={() => setReportando(false)} />}
     </>

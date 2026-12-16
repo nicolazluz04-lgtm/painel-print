@@ -1,7 +1,7 @@
 // DADOS FICTÍCIOS — usados apenas no MODO DEMONSTRAÇÃO.
 // Placas começam com "DEM", pessoas e telefones são inventados, e todas as posições têm fonte "demo"
 // (aparecem marcadas como fictícias no mapa). Nenhum destes dados vai para o banco real.
-import { CONFIG_PADRAO, type Atualizacao, type Chamado, type Custo, type Dados, type Desenho, type Etapa, type Posicao, type Usuario, type Veiculo } from "../domain/tipos";
+import { CONFIG_PADRAO, type Atualizacao, type Chamado, type Custo, type Dados, type Desenho, type Etapa, type Pagamento, type Posicao, type Usuario, type Veiculo } from "../domain/tipos";
 import { aplicarAtualizacao, type NovaAtualizacao } from "../domain/regras";
 
 /** Gerador pseudoaleatório com semente: os dados de exemplo saem sempre iguais. */
@@ -44,6 +44,7 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     u("us-ricardo", "Ricardo", "equipe", "#ea580c", true),
     u("us-julia", "Júlia", "equipe", "#db2777", true),
     u("us-filial-cps", "Filial Campinas", "filial", "#64748b", false, "fi-cps"),
+    u("us-bianca", "Bianca (Financeiro)", "financeiro", "#475569", false),
   ];
   const atendentes = usuarios.filter((x) => x.atendente);
 
@@ -176,7 +177,37 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     campos: [{ nome: "Ponto de parada", valor: "Posto de exemplo" }], chamado_id: null,
   }));
 
+  // Solicitações de pagamento fictícias para os veículos já liberados/encerrados.
+  const prestadores = [
+    { nome: "Auto Socorro Exemplo Ltda.", doc: "00.000.000/0001-00", pix: ["cnpj", "00.000.000/0001-00"] },
+    { nome: "Borracharia Fictícia ME", doc: "11.111.111/0001-11", pix: ["email", "financeiro@borracharia.exemplo.invalid"] },
+    { nome: "Mecânica Teste do Km 90", doc: "22.222.222/0001-22", pix: ["aleatoria", "exemplo-0000-chave-aleatoria"] },
+    { nome: "Guincho Amostra", doc: "000.000.000-00", pix: ["cpf", "000.000.000-00"] },
+  ] as const;
+  const status: Pagamento["status"][] = ["pendente", "pendente", "pago", "aprovado", "pago", "recusado"];
+  const pagamentos: Pagamento[] = chamados.filter((c) => c.etapa === "liberado" || c.etapa === "encerrado").slice(0, status.length).map((c, k) => {
+    const pr = prestadores[k % prestadores.length];
+    const st = status[k];
+    const faturado = k % 3 === 1;
+    const resp = usuarios.find((x) => x.id === c.atendente_id);
+    const criado = new Date(Date.parse(c.liberado_em ?? c.aberto_em) + 20 * 60_000).toISOString();
+    return {
+      id: `pg-${k + 1}`, numero: 501 + k, chamado_id: c.id, placa: c.placa, solicitante_id: resp?.id ?? "us-ana", solicitante_nome: resp?.nome ?? "Ana (Supervisora)",
+      criado_em: criado, prestador_nome: pr.nome, prestador_documento: pr.doc, prestador_telefone: "(00) 00000-0000",
+      servico: ["Guincho até a oficina", "Troca de pneu na estrada", "Reparo no sistema de ar", "Socorro elétrico"][k % 4] + " (exemplo)",
+      valor: [850, 320, 1890.5, 460, 1240, 2750][k], categoria_id: CATEGORIAS_DESPESA[k % CATEGORIAS_DESPESA.length].id,
+      faturado, pix_tipo: faturado ? null : pr.pix[0], pix_chave: faturado ? "" : pr.pix[1],
+      vencimento: faturado ? new Date(Date.parse(criado) + 15 * 86_400_000).toISOString().slice(0, 10) : null,
+      nota_fiscal: faturado || st === "pago" ? `NF ${1200 + k} (exemplo)` : "", pedido_compra: k % 2 === 0 ? `PC-2026-${String(80 + k).padStart(4, "0")}` : "",
+      observacao: k === 0 ? "Prestador pediu pagamento ainda hoje." : "", status: st,
+      decidido_por: st === "pendente" ? null : "Bianca (Financeiro)", decidido_em: st === "pendente" ? null : new Date(Date.parse(criado) + 3_600_000).toISOString(),
+      motivo: st === "recusado" ? "Valor diferente do orçamento aprovado — reenviar com a nota correta." : "",
+      pago_em: st === "pago" ? new Date(Date.parse(criado) + 7_200_000).toISOString() : null, custo_id: null, demo: true,
+    };
+  });
+
   return {
+    pagamentos,
     usuarios, filiais, motoristas, marcas, modelos, tipos_veiculo: TIPOS_VEICULO, veiculos,
     tipos_ocorrencia: TIPOS_OCORRENCIA, categorias_despesa: CATEGORIAS_DESPESA,
     responsaveis: filiais.map((f, i) => ({ id: `rs-${i + 1}`, nome: `Gestor ${f.cidade} (exemplo)`, cargo: "Gerente de filial", telefone: f.telefone, email: `gestor${i + 1}@exemplo.invalid`, filial_id: f.id })),

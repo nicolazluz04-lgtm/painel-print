@@ -14,6 +14,7 @@ import { Chamados } from "./pages/Chamados";
 import { NovoChamadoPagina } from "./pages/NovoChamado";
 import { ChamadoDetalhe } from "./pages/ChamadoDetalhe";
 import { Frota } from "./pages/Frota";
+import { Financeiro } from "./pages/Financeiro";
 import { Cadastros } from "./pages/Cadastros";
 import { Relatorios } from "./pages/Relatorios";
 import { Notificacoes } from "./pages/Notificacoes";
@@ -58,7 +59,7 @@ export function App() {
 
 function Telas() {
   const { eu } = useSOS();
-  const [tela = "dashboard", p1, p2] = useRota();
+  const [tela = eu.perfil === "financeiro" ? "financeiro" : "dashboard", p1, p2] = useRota();
   const permitido = podeVerTela(eu, tela as Tela);
   let pagina: React.JSX.Element;
   if (!permitido) pagina = <div className="vazio">Seu perfil não tem acesso a esta tela.</div>;
@@ -67,6 +68,7 @@ function Telas() {
     case "mapa": pagina = <Mapa />; break;
     case "chamados": pagina = p1 === "novo" ? <NovoChamadoPagina /> : p1 ? <ChamadoDetalhe id={p1} /> : <Chamados />; break;
     case "frota": pagina = <Frota />; break;
+    case "financeiro": pagina = <Financeiro />; break;
     case "cadastros": pagina = <Cadastros tipo={p1} id={p2} />; break;
     case "relatorios": pagina = <Relatorios />; break;
     case "notificacoes": pagina = <Notificacoes />; break;

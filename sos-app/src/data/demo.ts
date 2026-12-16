@@ -7,7 +7,7 @@ import { CONFIG_PADRAO } from "../domain/tipos";
 import { novoId, type Armazenamento, type NovoChamado } from "./armazenamento";
 import { dadosDeExemplo } from "./exemplo";
 
-const CHAVE = "gestao-sos-demo-v1";
+const CHAVE = "gestao-sos-demo-v2";
 
 export function lerDemo(): Dados {
   try {
@@ -80,7 +80,7 @@ export function criarDemo(usuario: Usuario): Armazenamento {
       return arr[i] as unknown as T;
     },
     async remover(col: Colecao, id: string) {
-      if (col === "atualizacoes" || col === "auditoria" || col === "chamados") throw new Error("Registros históricos não podem ser apagados.");
+      if (col === "atualizacoes" || col === "auditoria" || col === "chamados" || col === "pagamentos") throw new Error("Registros históricos não podem ser apagados.");
       const arr = lista<{ id: string }>(col);
       const i = arr.findIndex((x) => x.id === id);
       if (i < 0) return;

@@ -24,7 +24,7 @@ async function novaPagina(opts = { viewport: { width: 1440, height: 900 } }) {
 async function foto(p, nome, cheia = false) { if (SAIDA) await p.screenshot({ path: `${SAIDA}/${nome}.png`, fullPage: cheia }); }
 async function entrar(p, nome) {
   await p.goto(URL);
-  await p.getByRole("button", { name: new RegExp(nome) }).click();
+  await p.getByRole("button", { name: new RegExp("^" + nome) }).click();
   await p.locator(".kpis").waitFor();
 }
 const kpi = async (p, rotulo) => Number(await p.locator(".kpi", { hasText: rotulo }).locator(".kpi-valor").innerText());
@@ -82,7 +82,7 @@ assert.match(await modalRep.locator(".rr-lista li").first().innerText(), /Ana[\s
 await foto(p, "02c-reporte-card-salvo");
 await modalRep.getByRole("button", { name: "Fechar" }).last().click();
 assert.ok(await p.locator(`.card-veiculo[data-placa="${placaRep}"] .cv-qtd`).count(), "card mostra contador de reportes");
-const salvoRep = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v1")).reportes.find((r) => r.descricao.includes("eixo traseiro")));
+const salvoRep = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v2")).reportes.find((r) => r.descricao.includes("eixo traseiro")));
 assert.equal(salvoRep.usuario_nome.split(" ")[0], "Ana");
 assert.equal(salvoRep.placa, placaRep);
 ok(`reporte pelo card: pop-up grava texto com nome (${salvoRep.usuario_nome}) e data na placa ${placaRep}`);
@@ -203,6 +203,50 @@ assert.match(await p.locator("body").innerText(), /Status alterado no card para 
 ok(`status no card: ${placaFase} passou de Aberto para Em serviço e ficou na linha do tempo; sem aba de reporte`);
 await p.locator('a[href="#/dashboard"]').first().click();
 
+// financeiro: liberou → solicitar pagamento no card → aparece no Financeiro → pago vira custo
+await cardDepois.locator(".cv-fase", { hasText: "Liberado" }).click();
+await p.locator(".modal").getByRole("button", { name: /Confirmar: Liberado/ }).click();
+await cardDepois.locator(".cv-fase.atual", { hasText: "Liberado" }).waitFor();
+await cardDepois.locator(".cv-btn-pagar").click();
+const mp = p.locator(".modal");
+await mp.getByRole("button", { name: "Enviar ao financeiro" }).click();
+assert.match(await mp.locator(".erro-texto").innerText(), /prestador/);
+await mp.getByLabel("Prestador *").fill("Guincho Teste E2E");
+await mp.getByLabel("CPF / CNPJ").fill("00.000.000/0001-00");
+await mp.getByLabel("Serviço prestado *").fill("Guincho até a oficina");
+await mp.getByLabel("Valor a pagar (R$) *").fill("1.234,56");
+await mp.getByLabel("Pedido de compras (se tiver)").fill("PC-777");
+await mp.getByRole("button", { name: "Enviar ao financeiro" }).click();
+assert.match(await mp.locator(".erro-texto").innerText(), /PIX/);
+await mp.getByLabel("Tipo da chave PIX *").selectOption("cnpj");
+await mp.getByLabel("Chave PIX *", { exact: true }).fill("00.000.000/0001-00");
+await foto(p, "06b-solicitar-pagamento");
+await mp.getByRole("button", { name: "Enviar ao financeiro" }).click();
+await cardDepois.locator(".cv-pagto", { hasText: "Aguardando aprovação" }).waitFor();
+assert.ok(Number(await p.locator(".nav-badge").innerText()) >= 1, "badge do financeiro no menu");
+await p.locator('a[href="#/financeiro"]').first().click();
+const pgNovo = p.locator(".pg-card", { hasText: "Guincho Teste E2E" });
+await pgNovo.waitFor();
+const txtPg = await pgNovo.innerText();
+assert.match(txtPg, new RegExp(placaFase.slice(0, 3)));
+assert.match(txtPg, /R\$\s?1\.234,56/);
+assert.match(txtPg, /PC-777/);
+assert.match(txtPg, /Não faturado · PIX/);
+assert.match(txtPg, /Ana \(Supervisora\)/);
+assert.match(txtPg, /O\.S\.\s*#\d+/);
+await foto(p, "06c-financeiro", true);
+await pgNovo.getByRole("button", { name: "Recusar" }).click();
+await p.locator(".modal").getByRole("button", { name: "Recusar" }).click();
+assert.match(await p.locator(".modal .erro-texto").innerText(), /motivo/);
+await p.keyboard.press("Escape");
+await pgNovo.getByRole("button", { name: /Marcar como pago/ }).click();
+await p.locator(".modal").getByRole("button", { name: "Marcar como pago" }).click();
+await p.locator(".abas button", { hasText: "Pagos" }).click();
+await p.locator(".pg-card", { hasText: "Guincho Teste E2E" }).locator(".pg-status", { hasText: "Pago" }).waitFor();
+const custoPg = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v2")).custos.find((c) => c.fornecedor === "Guincho Teste E2E"));
+assert.equal(custoPg.valor, 1234.56);
+ok(`financeiro: ${placaFase} liberado no card, pagamento solicitado (PIX, PC-777), aparece com dados do carro/O.S., recusa exige motivo, pago vira custo`);
+
 // cadastros: cor exclusiva e novo tipo de ocorrência
 await p.goto(URL + "#/cadastros/atendentes/novo");
 await p.getByLabel("Nome *").fill("Novo Atendente");
@@ -264,6 +308,21 @@ assert.match(await p.locator(".tabela").innerText(), /NÃO ENVIADA/);
 assert.doesNotMatch(await p.locator(".tabela").innerText(), /Enviada\b/);
 ok("frota (8 desenhos), auditoria e notificações (nenhuma marcada como enviada)");
 await foto(p, "10-notificacoes");
+
+// ── Analista financeiro ──
+const fin = await novaPagina();
+await fin.goto(URL);
+await fin.getByRole("button", { name: /Bianca/ }).click();
+await fin.locator(".pg-card").first().waitFor();
+assert.match(await fin.locator("h1").innerText(), /Financeiro/);
+assert.equal(await fin.locator('a[href="#/cadastros"]').count(), 0);
+assert.equal(await fin.getByRole("button", { name: /Novo chamado/ }).count(), 0);
+const pendFin = await fin.locator(".pg-card").count();
+await fin.locator(".pg-card").first().getByRole("button", { name: "✓ Aprovar" }).click();
+await fin.locator(".modal").getByRole("button", { name: "Aprovar" }).click();
+await fin.locator(".modal").waitFor({ state: "detached" });
+assert.equal(await fin.locator(".pg-card").count(), pendFin - 1);
+ok(`analista financeiro: entra direto no Financeiro (${pendFin} pendentes), aprova; sem cadastros nem novo chamado`);
 
 // ── Equipe SOS (Carlos) ──
 const e = await novaPagina();

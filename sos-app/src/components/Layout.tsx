@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { NOME_PERFIL, podeVerTela, type Tela } from "../domain/permissoes";
+import { NOME_PERFIL, podeAbrirChamado, podeDecidirPagamento, podeVerTela, type Tela } from "../domain/permissoes";
 import { useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
 import { Bolinha } from "./ui";
@@ -8,6 +8,7 @@ const MENU: { tela: Tela; nome: string; icone: string }[] = [
   { tela: "dashboard", nome: "Dashboard", icone: "▦" },
   { tela: "mapa", nome: "Mapa operacional", icone: "⌖" },
   { tela: "chamados", nome: "Chamados SOS", icone: "☰" },
+  { tela: "financeiro", nome: "Financeiro", icone: "$" },
   { tela: "frota", nome: "Frota", icone: "⛟" },
   { tela: "relatorios", nome: "Custos e relatórios", icone: "▤" },
   { tela: "cadastros", nome: "Cadastros", icone: "⚙" },
@@ -17,7 +18,8 @@ const MENU: { tela: Tela; nome: string; icone: string }[] = [
 ];
 
 export function Layout({ tela, children }: { tela: string; children: ReactNode }) {
-  const { eu, arm, sair, avisos } = useSOS();
+  const { eu, arm, sair, avisos, dados } = useSOS();
+  const pendentesFin = podeDecidirPagamento(eu) ? dados.pagamentos.filter((p) => p.status === "pendente" || p.status === "aprovado").length : 0;
   const [aberto, setAberto] = useState(false);
   const ir = (t: string) => { irPara(t); setAberto(false); };
   return (
@@ -27,7 +29,7 @@ export function Layout({ tela, children }: { tela: string; children: ReactNode }
         <nav>
           {MENU.filter((m) => podeVerTela(eu, m.tela)).map((m) => (
             <a key={m.tela} href={`#/${m.tela}`} className={tela === m.tela ? "ativo" : ""} onClick={() => setAberto(false)} aria-current={tela === m.tela ? "page" : undefined}>
-              <span className="nav-icone" aria-hidden>{m.icone}</span>{m.nome}
+              <span className="nav-icone" aria-hidden>{m.icone}</span>{m.nome}{m.tela === "financeiro" && pendentesFin > 0 && <span className="nav-badge" title="Solicitações aguardando o financeiro">{pendentesFin}</span>}
             </a>
           ))}
         </nav>
@@ -47,13 +49,13 @@ export function Layout({ tela, children }: { tela: string; children: ReactNode }
         <header className="topo">
           <button className="btn-icone hamburguer" onClick={() => setAberto(!aberto)} aria-label="Abrir menu">☰</button>
           <div className="topo-acoes">
-            <button className="btn btn-pri" onClick={() => ir("chamados/novo")}>+ Novo chamado</button>
+            {podeAbrirChamado(eu, eu.filial_id) && <button className="btn btn-pri" onClick={() => ir("chamados/novo")}>+ Novo chamado</button>}
           </div>
         </header>
         <main className="conteudo">{children}</main>
       </div>
       <div className="avisos" aria-live="polite">
-        {avisos.map((a) => <div key={a.id} className={`aviso aviso-${a.tipo}`}>{a.texto}</div>)}
+        {avisos.slice(-3).map((a) => <div key={a.id} className={`aviso aviso-${a.tipo}`}>{a.texto}</div>)}
       </div>
     </div>
   );

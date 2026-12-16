@@ -6,7 +6,7 @@ preparo para WhatsApp e GPS. É **independente do painel antigo** (Control Tower
 
 - Endereço (depois de publicado): `https://painel-print.vercel.app/sos/`
 - Código: `sos-app/` (React + TypeScript + Vite) → gera `sos/` (site publicado)
-- Banco: `supabase/migrations/101_sos_schema.sql` e `102_sos_storage_cron.sql`
+- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql` e `103_sos_financeiro.sql`
 - Funções: `supabase/functions/sos-usuarios`, `sos-whatsapp`, `sos-gps` (+ `_sos/http.ts`)
 
 ## Arquitetura e decisões
@@ -39,9 +39,27 @@ Navegador (computador ou celular)
 |---|---|---|
 | Supervisor | tudo | cadastros, configurações (limites de alerta, WhatsApp, GPS), relatórios, auditoria, atribuir/trocar responsável, atualizar qualquer chamado |
 | Equipe SOS | chamados sob sua responsabilidade e os sem responsável; frota | assumir chamado sem responsável, registrar etapas/andamento/justificativa, custos, enviar localização do celular, reportar |
-| Filial | chamados e veículos da própria filial | abrir chamado da própria filial, observação administrativa, reportar veículo |
+| Filial | chamados e veículos da própria filial | abrir chamado da própria filial, observação administrativa, report no card |
+| Analista financeiro | todos os chamados (leitura) e todas as solicitações de pagamento | aprovar, marcar como pago (vira custo do chamado) ou recusar com motivo; não abre chamado nem mexe em cadastros |
 
-A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS de `101_sos_schema.sql` (banco).
+A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS de `101_sos_schema.sql` e `103_sos_financeiro.sql` (banco).
+
+## Cards: status passo a passo, Report e pagamento
+
+- **Status no card**: Aberto → Aguardando prestador → Em serviço → Liberado. Cada botão grava uma etapa na linha do tempo
+  (Aguardando prestador = "Deslocamento iniciado", Em serviço = "Execução do serviço", Liberado = "Veículo liberado"), com o nome de quem clicou.
+  Só quem pode atualizar o chamado (supervisor ou o atendente responsável) clica; os demais só veem.
+- **Report**: botão em cada card; o texto fica no histórico da placa com nome, data e hora de quem escreveu. Não pode ser apagado.
+- **Solicitar pagamento**: aparece no card e no atendimento quando o veículo está Liberado. O time informa prestador, serviço, valor,
+  forma (não faturado → chave PIX; faturado → vencimento e nota) e pedido de compras, se houver.
+
+## Financeiro
+
+Aba para o supervisor e o analista financeiro: cada solicitação mostra os dados do carro e da O.S. (placa, desenho, tipo, filial, km,
+motorista, ocorrência, liberação, atendente) e do prestador (documento, PIX com botão copiar, faturado ou não, NF, pedido de compras).
+Ações: Aprovar, Marcar como pago (o valor vira custo do chamado e entra nos relatórios) ou Recusar (motivo obrigatório).
+Pago e recusado são finais; os dados da solicitação não podem ser alterados nem apagados (gatilhos em `103_sos_financeiro.sql`), e tudo vai para a auditoria.
+A equipe acompanha na mesma aba o status das solicitações dos seus chamados.
 
 ## Regras de alerta (item 9)
 
@@ -90,7 +108,7 @@ Para enviar de verdade:
 
 ## Colocar no ar com dados reais
 
-1. Aplicar `supabase/migrations/101_sos_schema.sql` e `102_sos_storage_cron.sql` no projeto Supabase.
+1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql` e `103_sos_financeiro.sql` no projeto Supabase.
 2. Criar o primeiro supervisor (conta no Auth + linha em `sos_usuarios` com `perfil = 'supervisor'`, ver fim do 101).
 3. `supabase functions deploy sos-usuarios` (para o supervisor criar os acessos pela tela de Usuários).
 4. Preencher `sos-app/public/config.js` com a URL e a chave **publishable** do projeto e gerar o site (`npm run build`).

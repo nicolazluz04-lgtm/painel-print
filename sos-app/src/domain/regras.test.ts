@@ -164,3 +164,39 @@ describe("status passo a passo do card", () => {
     expect(faseDoCard("cancelado")).toBe(-1);
   });
 });
+
+import { transicaoPagamento, validarPagamento, type NovoPagamento } from "./financeiro";
+import { podeDecidirPagamento, podeSolicitarPagamento, podeVerPagamento, podeAbrirChamado } from "./permissoes";
+describe("financeiro", () => {
+  const base: NovoPagamento = { prestador_nome: "Guincho X", prestador_documento: "", prestador_telefone: "", servico: "Guincho", valor: 500, categoria_id: null,
+    faturado: false, pix_tipo: "cpf", pix_chave: "000", vencimento: null, nota_fiscal: "", pedido_compra: "", observacao: "" };
+  const us = (perfil: Usuario["perfil"], id = "u"): Usuario => ({ id, nome: id, email: "", perfil, cor: "#000000", atendente: perfil === "equipe", filial_id: perfil === "filial" ? "f1" : null, telefone: "", ativo: true });
+  it("valida PIX ou faturado", () => {
+    expect(validarPagamento(base)).toBeNull();
+    expect(validarPagamento({ ...base, pix_chave: " " })).toMatch(/chave PIX/);
+    expect(validarPagamento({ ...base, faturado: true, pix_tipo: null, pix_chave: "" })).toMatch(/vencimento/);
+    expect(validarPagamento({ ...base, faturado: true, vencimento: "2026-12-30" })).toBeNull();
+    expect(validarPagamento({ ...base, valor: 0 })).toMatch(/valor/);
+  });
+  it("transições de status", () => {
+    expect(transicaoPagamento("pendente", "aprovar")).toBe("aprovado");
+    expect(transicaoPagamento("aprovado", "pagar")).toBe("pago");
+    expect(transicaoPagamento("pendente", "pagar")).toBe("pago");
+    expect(transicaoPagamento("pendente", "recusar")).toMatch(/motivo/);
+    expect(transicaoPagamento("pendente", "recusar", "valor errado")).toBe("recusado");
+    expect(transicaoPagamento("pago", "recusar", "x")).toMatch(/finalizada/);
+  });
+  it("permissões: só liberado; equipe responsável solicita; supervisor e financeiro decidem", () => {
+    const carlos = us("equipe", "carlos");
+    expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "execucao" })).toBe(false);
+    expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "liberado" })).toBe(true);
+    expect(podeSolicitarPagamento(us("equipe", "marcos"), { atendente_id: "carlos", etapa: "liberado" })).toBe(false);
+    expect(podeSolicitarPagamento(us("financeiro"), { atendente_id: "carlos", etapa: "liberado" })).toBe(false);
+    expect(podeDecidirPagamento(us("financeiro"))).toBe(true);
+    expect(podeDecidirPagamento(carlos)).toBe(false);
+    expect(podeVerPagamento(us("filial"), { atendente_id: null, filial_id: "f1" })).toBe(false);
+    expect(podeVerTela(us("financeiro"), "financeiro")).toBe(true);
+    expect(podeVerTela(us("financeiro"), "cadastros")).toBe(false);
+    expect(podeAbrirChamado(us("financeiro"), "f1")).toBe(false);
+  });
+});

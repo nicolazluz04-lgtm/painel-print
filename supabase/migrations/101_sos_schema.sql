@@ -26,7 +26,7 @@ create table if not exists public.sos_usuarios (
   id         text primary key default gen_random_uuid()::text,
   nome       text not null,
   email      text not null unique check (email = lower(email)),
-  perfil     text not null default 'filial' check (perfil in ('supervisor','equipe','filial')),
+  perfil     text not null default 'filial' check (perfil in ('supervisor','equipe','filial','financeiro')),
   cor        text not null default '#64748b' check (cor ~ '^#[0-9a-fA-F]{6}$'),
   atendente  boolean not null default false,
   filial_id  text,
@@ -199,6 +199,7 @@ create or replace function public.sos_ve_chamado(p_atendente text, p_filial text
 language sql stable security definer set search_path = '' as $$
   select case public.sos_perfil()
     when 'supervisor' then true
+    when 'financeiro' then true
     when 'equipe' then p_atendente is null or p_atendente = public.sos_eu_id()
     when 'filial' then p_filial is not null and p_filial = public.sos_minha_filial()
     else false end;
@@ -481,7 +482,7 @@ drop policy if exists sos_chamados_ler on public.sos_chamados;
 create policy sos_chamados_ler on public.sos_chamados for select to authenticated using (public.sos_ve_chamado(atendente_id, filial_id));
 drop policy if exists sos_chamados_abrir on public.sos_chamados;
 create policy sos_chamados_abrir on public.sos_chamados for insert to authenticated
-  with check ((select public.sos_membro()) and ((select public.sos_perfil()) <> 'filial' or filial_id = (select public.sos_minha_filial())));
+  with check ((select public.sos_membro()) and (select public.sos_perfil()) <> 'financeiro' and ((select public.sos_perfil()) <> 'filial' or filial_id = (select public.sos_minha_filial())));
 drop policy if exists sos_chamados_editar on public.sos_chamados;
 create policy sos_chamados_editar on public.sos_chamados for update to authenticated
   using ((select public.sos_supervisor())) with check ((select public.sos_supervisor()));
@@ -503,7 +504,7 @@ create policy sos_atualizacoes_gravar on public.sos_atualizacoes for insert to a
 -- Reportes por placa: supervisor e equipe veem todos; filial, os dos seus veículos e os que ela mesma fez.
 drop policy if exists sos_reportes_ler on public.sos_reportes;
 create policy sos_reportes_ler on public.sos_reportes for select to authenticated using (
-  (select public.sos_perfil()) in ('supervisor','equipe') or usuario_id = (select public.sos_eu_id())
+  (select public.sos_perfil()) in ('supervisor','equipe','financeiro') or usuario_id = (select public.sos_eu_id())
   or exists (select 1 from public.sos_veiculos v where v.id = veiculo_id and v.filial_id = (select public.sos_minha_filial())));
 drop policy if exists sos_reportes_gravar on public.sos_reportes;
 create policy sos_reportes_gravar on public.sos_reportes for insert to authenticated

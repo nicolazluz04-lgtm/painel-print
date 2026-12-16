@@ -3,6 +3,7 @@ import { NOME_PERFIL, podeAbrirChamado, podeDecidirPagamento, podeVerTela, type 
 import { useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
 import { Bolinha } from "./ui";
+import { AssistenteIA } from "./OrbeIA";
 
 const MENU: { tela: Tela; nome: string; icone: string }[] = [
   { tela: "dashboard", nome: "Dashboard", icone: "▦" },
@@ -48,6 +49,7 @@ export function Layout({ tela, children }: { tela: string; children: ReactNode }
         )}
         <header className="topo">
           <button className="btn-icone hamburguer" onClick={() => setAberto(!aberto)} aria-label="Abrir menu">☰</button>
+          <AssistenteIA />
           <div className="topo-acoes">
             {podeAbrirChamado(eu, eu.filial_id) && <button className="btn btn-pri" onClick={() => ir("chamados/novo")}>+ Novo chamado</button>}
           </div>

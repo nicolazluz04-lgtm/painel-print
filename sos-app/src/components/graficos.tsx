@@ -4,9 +4,10 @@
 import { useState, type ReactNode } from "react";
 
 /** Ordem fixa das cores categóricas (validada para daltonismo); nunca ciclar. */
-export const CORES_CATEGORICAS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
-const VERDE = "#146E1F";
-const TRILHO = "#e3efe5";
+// Passos para fundo escuro (validados contra o painel #0c1a2e: daltonismo, visão normal e contraste).
+export const CORES_CATEGORICAS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23"];
+const VERDE = "#25D647";
+const TRILHO = "rgba(37,214,71,.14)";
 
 function Dica({ x, y, children }: { x: number | string; y: number; children: ReactNode }) {
   return <div className="graf-dica" style={{ left: x, top: y }} role="tooltip">{children}</div>;
@@ -15,14 +16,19 @@ function Dica({ x, y, children }: { x: number | string; y: number; children: Rea
 /** Medidor em meio arco: valor 0..1. Trilho no tom claro da mesma rampa. */
 export function Medidor({ valor, tom = "bom", rotulo }: { valor: number; tom?: "bom" | "medio" | "ruim"; rotulo: string }) {
   const v = Math.max(0, Math.min(1, valor));
-  const r = 40, cx = 50, cy = 48, comp = Math.PI * r;
-  const cor = tom === "ruim" ? "#dc3c3d" : tom === "medio" ? "#d97706" : VERDE;
-  const trilho = tom === "ruim" ? "#f8dada" : tom === "medio" ? "#fbe8cc" : TRILHO;
+  const r = 34, cx = 50, cy = 49, comp = Math.PI * r;
+  const cor = tom === "ruim" ? "#ff4d4f" : tom === "medio" ? "#f5a524" : VERDE;
+  const trilho = tom === "ruim" ? "rgba(255,77,79,.16)" : tom === "medio" ? "rgba(245,165,36,.16)" : TRILHO;
   const arco = `M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`;
   return (
     <svg className="graf-medidor" viewBox="0 0 100 54" role="img" aria-label={`${rotulo}: ${Math.round(v * 100)}%`}>
-      <path d={arco} fill="none" stroke={trilho} strokeWidth={9} strokeLinecap="round" />
-      <path d={arco} fill="none" stroke={cor} strokeWidth={9} strokeLinecap="round" strokeDasharray={`${v * comp} ${comp}`} />
+      {Array.from({ length: 21 }, (_, k) => {
+        const an = Math.PI + (k / 20) * Math.PI, r1 = r + 8, r2 = r + (k % 5 === 0 ? 12 : 10);
+        return <line key={k} x1={cx + r1 * Math.cos(an)} y1={cy + r1 * Math.sin(an)} x2={cx + r2 * Math.cos(an)} y2={cy + r2 * Math.sin(an)} stroke={k / 20 <= v ? cor : "rgba(148,163,184,.35)"} strokeWidth={k % 5 === 0 ? 1.2 : 0.7} />;
+      })}
+      <path d={arco} fill="none" stroke={trilho} strokeWidth={7} strokeLinecap="round" />
+      <path d={arco} fill="none" stroke={cor} strokeWidth={7} strokeLinecap="round" strokeDasharray={`${v * comp} ${comp}`} style={{ filter: `drop-shadow(0 0 3px ${cor})` }} />
+      <circle cx={cx + r * Math.cos(Math.PI + v * Math.PI)} cy={cy + r * Math.sin(Math.PI + v * Math.PI)} r={4.2} fill="#fff" style={{ filter: `drop-shadow(0 0 4px ${cor})` }} />
     </svg>
   );
 }
@@ -47,8 +53,10 @@ export function Rosca({ fatias, centro, rotuloCentro, formato = String }: { fati
     <div className="graf-rosca">
       <svg viewBox="0 0 120 120" role="img" aria-label={fatias.map((f) => `${f.nome}: ${formato(f.valor)}`).join(", ")} onMouseLeave={() => setAtivo(null)}>
         {segs.map((s) => (
-          <path key={s.f.id} d={s.d} fill={s.cor} opacity={ativo == null || ativo === s.i ? 1 : 0.35} onMouseEnter={() => setAtivo(s.i)} style={{ transition: "opacity .15s" }} />
+          <path key={s.f.id} d={s.d} fill={s.cor} opacity={ativo == null || ativo === s.i ? 1 : 0.3} onMouseEnter={() => setAtivo(s.i)}
+            style={{ transition: "opacity .15s, filter .15s", filter: ativo === s.i ? `drop-shadow(0 0 6px ${s.cor})` : `drop-shadow(0 0 2px ${s.cor}88)` }} />
         ))}
+        <circle cx={c} cy={c} r={r - 5} fill="none" stroke="rgba(51,140,237,.35)" strokeWidth={0.6} strokeDasharray="1.5 2.5" className="graf-anel-gira" />
         <text x={c} y={c - 2} textAnchor="middle" className="graf-centro-valor">{sel ? formato(sel.valor) : centro}</text>
         <text x={c} y={c + 11} textAnchor="middle" className="graf-centro-rotulo">{sel ? `${Math.round((sel.valor / total) * 100)}%` : rotuloCentro}</text>
       </svg>
@@ -109,13 +117,14 @@ export function Colunas({ pontos, nome }: { pontos: { rotulo: string; valor: num
   return (
     <div className="graf-caixa" onMouseLeave={() => setAtivo(null)}>
       <svg viewBox={`0 0 ${larg} ${ALT}`} preserveAspectRatio="none" className="graf-svg" role="img" aria-label={`${nome} por dia`}>
+        <defs><linearGradient id="grad-col" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#25D647" /><stop offset="1" stopColor="#0f7a2a" /></linearGradient></defs>
         {eixoY(teto, (n) => String(Math.round(n)))}
         {pontos.map((p, i) => {
           const h = (p.valor / teto) * (BASE - 10), x = ESQ + i * passo + 1;
           return (
             <g key={i} onMouseEnter={() => setAtivo(i)}>
               <rect x={ESQ + i * passo} y={0} width={passo} height={BASE} fill="transparent" />
-              {p.valor > 0 && <path d={`M ${x} ${BASE} V ${BASE - h + Math.min(3, h)} Q ${x} ${BASE - h} ${x + Math.min(3, w / 2)} ${BASE - h} H ${x + w - Math.min(3, w / 2)} Q ${x + w} ${BASE - h} ${x + w} ${BASE - h + Math.min(3, h)} V ${BASE} Z`} fill={ativo === i ? "#0C4817" : VERDE} />}
+              {p.valor > 0 && <path d={`M ${x} ${BASE} V ${BASE - h + Math.min(3, h)} Q ${x} ${BASE - h} ${x + Math.min(3, w / 2)} ${BASE - h} H ${x + w - Math.min(3, w / 2)} Q ${x + w} ${BASE - h} ${x + w} ${BASE - h + Math.min(3, h)} V ${BASE} Z`} fill={ativo === i ? "#7dffa0" : "url(#grad-col)"} />}
               {i % marcas === 0 && <text x={x + w / 2} y={ALT - 4} textAnchor="middle" className="graf-eixo">{p.rotulo}</text>}
             </g>
           );
@@ -143,10 +152,10 @@ export function Area({ pontos, nome, min = 0 }: { pontos: { rotulo: string; valo
         {[0, 0.5, 1].map((t) => { const v = lo + t * (1 - lo); return (
           <g key={t}><line x1={ESQ} x2={larg} y1={y(v)} y2={y(v)} className="graf-grade" /><text x={ESQ - 4} y={y(v) + 3} textAnchor="end" className="graf-eixo">{pct(v)}</text></g>); })}
         <path d={`${linha} L ${x(pontos.length - 1)} ${BASE} L ${x(0)} ${BASE} Z`} fill="url(#grad-disp)" />
-        <defs><linearGradient id="grad-disp" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={VERDE} stopOpacity=".28" /><stop offset="1" stopColor={VERDE} stopOpacity=".02" /></linearGradient></defs>
-        <path d={linha} fill="none" stroke={VERDE} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        <defs><linearGradient id="grad-disp" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={VERDE} stopOpacity=".35" /><stop offset="1" stopColor={VERDE} stopOpacity=".02" /></linearGradient></defs>
+        <path d={linha} fill="none" stroke={VERDE} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" className="graf-neon" />
         {pontos.map((p, i) => i % marcas === 0 && <text key={i} x={x(i)} y={ALT - 4} textAnchor="middle" className="graf-eixo">{p.rotulo}</text>)}
-        {ativo != null && <line x1={x(ativo)} x2={x(ativo)} y1={10} y2={BASE} stroke="#0C4817" strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
+        {ativo != null && <line x1={x(ativo)} x2={x(ativo)} y1={10} y2={BASE} stroke="#7dffa0" strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
       </svg>
       {ativo != null && (
         <>

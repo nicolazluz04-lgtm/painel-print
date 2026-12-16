@@ -76,6 +76,8 @@ export function Dashboard() {
         </div>
       </div>
 
+      <div className="painel-tech">
+      <div className="tech-cab"><span className="tech-pulso" aria-hidden />CENTRO DE COMANDO · INDICADORES · {dias} DIAS{filialInd ? ` · ${dados.filiais.find((x) => x.id === filialInd)?.cidade ?? ""}` : ""}<span className="tech-hora">{agora.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></div>
       <section className="ind-kpis" aria-label="Indicadores de gestão">
         <Tile rotulo="Disponibilidade da frota agora" valor={pct(ind.dispAgora)} medidor={ind.dispAgora} sub={`${ind.frota - ind.paradosAgora} de ${ind.frota} veículos rodando · ${ind.paradosAgora} parados`} tom={ind.dispAgora < 0.85 ? "ruim" : ind.dispAgora < 0.95 ? "medio" : "bom"} />
         <Tile rotulo={`Disponibilidade em ${dias} dias`} valor={pct(ind.dispPeriodo)} medidor={ind.dispPeriodo} sub="horas rodando ÷ horas totais da frota" tom={ind.dispPeriodo < 0.9 ? "ruim" : ind.dispPeriodo < 0.97 ? "medio" : "bom"} />
@@ -114,6 +116,8 @@ export function Dashboard() {
           <BarrasH mono formato={(n) => horas(n)} itens={ind.dispPlaca.map((x) => ({ ...x, nome: formatarPlaca(x.nome) }))} />
         </Painel>
       </section>
+
+      </div>
 
       <div className="secao-topo secao-operacao"><h2>Operação agora</h2>
         <div className="legenda-atendentes" aria-label="Cores dos atendentes">

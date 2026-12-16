@@ -42,6 +42,18 @@ const q1 = await quadro(); await p.waitForTimeout(400); const q2 = await quadro(
 assert.notEqual(q1, q2, "círculo de IA animando");
 assert.ok((await p.locator(".assistente-aviso").innerText()).length > 5, "assistente com aviso");
 assert.match(await p.locator(".faixa-demo").innerText(), /fictícios/);
+// gaveta do menu: recolhe e abre de novo pelo botão
+const btnMenu = p.getByRole("button", { name: "Menu" });
+await btnMenu.click(); await p.waitForTimeout(700);
+assert.equal(await p.locator(".lateral").isVisible(), false, "gaveta recolhida");
+await btnMenu.click(); await p.waitForTimeout(700);
+assert.ok(await p.locator(".lateral").isVisible(), "gaveta aberta");
+// tema: auto -> dia -> noite -> auto
+const tema = () => p.evaluate(() => document.documentElement.dataset.tema);
+await p.locator(".btn-tema").click(); assert.equal(await tema(), "claro", "tema dia");
+await p.locator(".btn-tema").click(); assert.equal(await tema(), "escuro", "tema noite");
+await p.locator(".btn-tema").click(); assert.match(await p.locator(".btn-tema").innerText(), /Auto/i);
+ok("menu em gaveta e tema dia/noite");
 const abertos = await kpi(p, "Chamados abertos");
 const criticos = await kpi(p, "Críticos");
 assert.ok(abertos > 10 && criticos > 0, `kpis ${abertos}/${criticos}`);
@@ -384,7 +396,7 @@ const tipos = await f.locator(".tipos-atualizacao button").allInnerTexts();
 assert.deepEqual(tipos, ["Observação administrativa"], "filial só registra observação");
 await f.keyboard.press("Escape");
 await foto(f, "12-celular-atendimento");
-await f.getByRole("button", { name: "Abrir menu" }).click();
+await f.getByRole("button", { name: "Menu" }).click();
 await foto(f, "13-celular-menu");
 ok("filial (celular): vê só a própria filial e só registra observação");
 

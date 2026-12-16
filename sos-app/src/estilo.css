@@ -46,7 +46,7 @@ code { background: #eef2f7; padding: 1px 5px; border-radius: 4px; font-size: 12p
 .espaco { flex: 1; }
 
 /* ── Estrutura ── */
-.app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+.app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; transition: grid-template-columns .28s ease; }
 .lateral { background: var(--lateral); color: var(--lateral-texto); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; z-index: 40; }
 .marca { display: flex; align-items: center; gap: 10px; padding: 16px 16px 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .marca strong { display: block; color: #fff; font-size: 15px; }
@@ -65,7 +65,6 @@ code { background: #eef2f7; padding: 1px 5px; border-radius: 4px; font-size: 12p
 .principal { min-width: 0; display: flex; flex-direction: column; }
 .topo { display: flex; align-items: center; gap: 10px; padding: 10px 20px; background: var(--superficie); border-bottom: 1px solid var(--borda); position: sticky; top: 0; z-index: 30; }
 .topo-acoes { margin-left: auto; display: flex; gap: 8px; }
-.hamburguer { display: none; }
 .conteudo { padding: 16px 20px 40px; min-width: 0; }
 .faixa-demo { background: #fef3c7; color: #78350f; border-bottom: 1px solid #fcd34d; padding: 6px 20px; font-size: 12.5px; }
 .fundo-menu { display: none; }
@@ -430,11 +429,10 @@ button.kpi:hover { border-color: var(--primaria-2); }
   .kpis-rel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 860px) {
-  .app { grid-template-columns: 1fr; }
+  .app, .app.gaveta-fechada { grid-template-columns: 1fr; }
   .lateral { position: fixed; left: 0; top: 0; bottom: 0; width: 260px; transform: translateX(-100%); transition: transform .2s; }
   .menu-aberto .lateral { transform: none; box-shadow: 0 0 40px rgba(0,0,0,.4); }
   .menu-aberto .fundo-menu { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 35; }
-  .hamburguer { display: inline-grid; place-items: center; }
   .topo { padding: 8px 12px; }
   .conteudo { padding: 12px 12px 40px; }
   .form-grade, .form-grade fieldset, .limites { grid-template-columns: 1fr; }
@@ -695,3 +693,81 @@ button.kpi:hover { border-color: var(--primaria-2); }
 @keyframes anel-gira { to { transform: rotate(360deg); } }
 .painel-tech .graf-medidor { margin-bottom: -2px; max-width: 150px; }
 @media (prefers-reduced-motion: reduce) { .graf-anel-gira, .tech-pulso, .assistente-aviso { animation: none; } }
+
+/* ── Menu lateral em gaveta (abre e recolhe com o botão "Menu") ── */
+.lateral { transition: transform .28s ease, visibility .28s; }
+@media (min-width: 861px) {
+  .app.gaveta-fechada { grid-template-columns: 0 1fr; }
+  .lateral { width: 232px; }
+  .app.gaveta-fechada .lateral { transform: translateX(-100%); visibility: hidden; }
+}
+.btn-gaveta { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px 0 10px; border-radius: 10px; border: 1px solid var(--borda-forte); background: var(--superficie); color: var(--texto); font-weight: 700; font-size: 13px; cursor: pointer; flex: none; transition: background .15s, border-color .15s; }
+.btn-gaveta:hover { border-color: var(--print-verde); background: var(--superficie-2); }
+.gaveta-icone { position: relative; width: 18px; height: 14px; display: inline-block; }
+.gaveta-icone i { position: absolute; left: 0; width: 18px; height: 2px; border-radius: 2px; background: currentColor; transition: transform .28s ease, width .28s ease, top .28s ease; }
+.gaveta-icone i:nth-child(1) { top: 0; } .gaveta-icone i:nth-child(2) { top: 6px; } .gaveta-icone i:nth-child(3) { top: 12px; }
+/* aberta: vira uma seta "‹" indicando que recolhe */
+.btn-gaveta.aberta .gaveta-icone i:nth-child(1) { width: 10px; top: 2px; transform: rotate(-40deg); transform-origin: left center; }
+.btn-gaveta.aberta .gaveta-icone i:nth-child(3) { width: 10px; top: 10px; transform: rotate(40deg); transform-origin: left center; }
+.btn-gaveta.aberta { color: var(--print-verde); }
+@media (max-width: 640px) { .gaveta-txt, .tema-txt { display: none; } .btn-gaveta, .btn-tema { padding: 0 9px; } }
+
+/* ── Botão dia / noite ── */
+.btn-tema { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px 0 8px; border-radius: 999px; border: 1px solid var(--borda-forte); background: var(--superficie); color: var(--texto-2); font-weight: 700; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.btn-tema:hover { border-color: var(--print-verde); color: var(--texto); }
+.tema-astro { position: relative; width: 22px; height: 22px; border-radius: 50%; flex: none; transition: background .4s, box-shadow .4s; }
+.tema-astro.dia { background: radial-gradient(circle, #ffd84d 0 45%, transparent 47%); box-shadow: 0 0 10px rgba(255,200,40,.55); }
+.tema-astro.dia::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(#f5b400 0 10deg, transparent 10deg 45deg); -webkit-mask: radial-gradient(circle, transparent 0 58%, #000 60% 100%); mask: radial-gradient(circle, transparent 0 58%, #000 60% 100%); animation: tema-gira 18s linear infinite; }
+.tema-astro.noite { background: radial-gradient(circle at 65% 35%, transparent 0 34%, #cfe1ff 36% 62%, transparent 64%); box-shadow: 0 0 10px rgba(120,170,255,.45); }
+.tema-astro.noite::after { content: ""; position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #cfe1ff; top: 3px; right: 1px; box-shadow: -14px 13px 0 -0.5px #9fc0ff; }
+@keyframes tema-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tema-astro.dia::before { animation: none; } .lateral, .app { transition: none; } }
+
+/* ═══ Tema NOITE ═══ */
+:root { color-scheme: light; }
+[data-tema="escuro"] {
+  color-scheme: dark;
+  --fundo: #07111f; --superficie: #0e1b2e; --superficie-2: #132339; --borda: #1f3149; --borda-forte: #2c4462;
+  --texto: #e6eef9; --texto-2: #b3c3d8; --texto-3: #8ea2bc;
+  --lateral: #061b0d; --lateral-2: #0b2e15;
+  --sombra: 0 1px 2px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.25);
+  --n-normal: #94a3b8;
+}
+[data-tema="escuro"] body { background: radial-gradient(1200px 600px at 80% -10%, rgba(37,214,71,.06), transparent 60%), var(--fundo); }
+[data-tema="escuro"] .topo { background: rgba(10,22,38,.92); backdrop-filter: blur(8px); }
+[data-tema="escuro"] .faixa-demo { background: #3a2a06; color: #fde68a; border-color: #6b4e0c; }
+[data-tema="escuro"] :is(.modal, .previa, .login-cartao, .painel-mapa, .btn-mapa-enquadrar, .btn-perigo-sec, .campo input, .campo select, .campo textarea, .linha-campo input, .linha-senha input, .tipos-atualizacao button, .escolha-desenho button, .etapa-bola, .cv-fase, .seg, .fin-busca, .ind-controles select, .barra-filtros select, .barra-filtros input, .alternador button):not(.ativo, .atual) { background: var(--superficie-2); color: var(--texto); }
+[data-tema="escuro"] .lt-marca::after { background: var(--superficie); }
+[data-tema="escuro"] :is(.cv-desenho, .pm-desenho, .tipo-celula, .dt-id, .ficha-veiculo, .tipo-frota, .card-frota, .escolha-desenho button) { color: #c9d6e8; }
+[data-tema="escuro"] :is(code, .cv-placa, .etiqueta, .prio, .selo-valida.nao, .st-nao_configurado, .pill-alerta.nivel-normal) { background: #1a2b44; color: var(--texto); border-color: var(--borda-forte); }
+[data-tema="escuro"] :is(.chip-atendente.ativo, .mapa-item.sel, .escolha-desenho button.ativo, .tipo-frota.ativo, .btn-demo:hover) { background: #12304a; }
+[data-tema="escuro"] .card-veiculo.nivel-critico { background: #2a1116; }
+[data-tema="escuro"] .tempos .nivel-critico { background: #2a1116; border-color: #7f1d1d; }
+[data-tema="escuro"] .tabela td { border-bottom-color: var(--borda); }
+[data-tema="escuro"] .tabela tr.clicavel:hover td { background: #132a44; }
+[data-tema="escuro"] .lt-corpo { border-bottom-color: var(--borda); }
+[data-tema="escuro"] .info-barra { background: #1a2b44; }
+[data-tema="escuro"] .graf-grade { stroke: #1f3149; }
+[data-tema="escuro"] .mapa-caixa { background: #0b1626; }
+/* mapa à noite: escurece só as ruas (os marcadores dos carros ficam com as cores originais) */
+[data-tema="escuro"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.6); }
+[data-tema="escuro"] .leaflet-container { background: #0b1626; }
+[data-tema="escuro"] .leaflet-control-zoom a, [data-tema="escuro"] .leaflet-control-attribution { background: #0e1b2e; color: #b3c3d8; border-color: var(--borda); }
+[data-tema="escuro"] .leaflet-control-attribution a { color: #8ab4ff; }
+[data-tema="escuro"] :is(.cv-btn-reporte, .pg-confirmo, .pg-forma label.ativo, .cv-fase.proxima:not(:disabled):hover) { background: #0f2e1a; color: #b9f5c8; border-color: #1f6b33; }
+[data-tema="escuro"] :is(.nota-info) { background: #0b2235; color: #bae6fd; border-color: #164e63; }
+[data-tema="escuro"] :is(.nota-alerta, .aviso-config, .cf-chamado, .estado-integracao.inativa, .dica-relogio.nao-zera) { background: #2e1a0b; color: #fed7aa; border-color: #7c3a12; }
+[data-tema="escuro"] :is(.nota-demo, .etiqueta.reporte) { background: #2e250b; color: #fde68a; border-color: #6b4e0c; }
+[data-tema="escuro"] :is(.estado-integracao.ativa, .dica-relogio.zera) { background: #0b2a1f; color: #a7f3d0; border-color: #065f46; }
+[data-tema="escuro"] .etiqueta.sit-manutencao { background: #3b220b; }
+[data-tema="escuro"] .etiqueta.sit-inativo { background: #1f2937; color: #9ca3af; }
+[data-tema="escuro"] .painel-tech { box-shadow: 0 0 0 1px rgba(37,214,71,.12), 0 20px 50px -30px rgba(0,0,0,.8); }
+[data-tema="escuro"] .btn-gaveta.aberta { color: var(--print-vivo); }
+/* o card de pagamento não herda a cor de texto das etiquetas de status (st-*) */
+article.pg-card { color: var(--texto); }
+[data-tema="escuro"] a, [data-tema="escuro"] .btn-link { color: #5ee08a; }
+[data-tema="escuro"] .lateral nav a { color: var(--lateral-texto); }
+[data-tema="escuro"] .lateral nav a.ativo, [data-tema="escuro"] .lateral nav a:hover { color: #fff; }
+[data-tema="escuro"] :is(.pg-valor, .pg-conf-valor, .pg-carimbo small, .abas a.ativo, .abas button.ativo, .form-grade fieldset legend, .kpi.fin-pago .kpi-valor, .tom-bom .ind-selo) { color: var(--print-vivo); }
+[data-tema="escuro"] :is(.abas a.ativo, .abas button.ativo) { border-bottom-color: var(--print-vivo); }
+[data-tema="escuro"] .pg-carimbo { color: var(--print-vivo); border-color: var(--print-vivo); }

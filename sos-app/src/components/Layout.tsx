@@ -4,6 +4,10 @@ import { useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
 import { Bolinha } from "./ui";
 import { AssistenteIA } from "./OrbeIA";
+import { NOME_TEMA, PROXIMO_TEMA, useTema } from "../lib/tema";
+
+const CHAVE_GAVETA = "sos-gaveta";
+const ehCelular = () => window.matchMedia("(max-width: 860px)").matches;
 
 const MENU: { tela: Tela; nome: string; icone: string }[] = [
   { tela: "dashboard", nome: "Dashboard", icone: "▦" },
@@ -22,10 +26,19 @@ export function Layout({ tela, children }: { tela: string; children: ReactNode }
   const { eu, arm, sair, avisos, dados } = useSOS();
   const pendentesFin = podeDecidirPagamento(eu) ? dados.pagamentos.filter((p) => p.status === "pendente" || p.status === "aprovado").length : 0;
   const [aberto, setAberto] = useState(false);
+  const [gavetaFechada, setGavetaFechada] = useState(() => { try { return localStorage.getItem(CHAVE_GAVETA) === "fechada"; } catch { return false; } });
+  const { modo, efetivo, alternar } = useTema();
+  const alternarGaveta = () => {
+    if (ehCelular()) { setAberto(!aberto); return; }
+    const nova = !gavetaFechada;
+    setGavetaFechada(nova);
+    try { localStorage.setItem(CHAVE_GAVETA, nova ? "fechada" : "aberta"); } catch { /* ignora */ }
+  };
+  const menuVisivel = ehCelular() ? aberto : !gavetaFechada;
   const ir = (t: string) => { irPara(t); setAberto(false); };
   return (
-    <div className={`app${aberto ? " menu-aberto" : ""}`}>
-      <aside className="lateral" aria-label="Menu principal">
+    <div className={`app${aberto ? " menu-aberto" : ""}${gavetaFechada ? " gaveta-fechada" : ""}`}>
+      <aside className="lateral" id="menu-lateral" aria-label="Menu principal">
         <div className="marca"><span className="marca-logo">SOS</span><div><strong>Gestão SOS</strong><small>Socorro mecânico e operacional</small></div></div>
         <nav>
           {MENU.filter((m) => podeVerTela(eu, m.tela)).map((m) => (
@@ -48,9 +61,15 @@ export function Layout({ tela, children }: { tela: string; children: ReactNode }
           </div>
         )}
         <header className="topo">
-          <button className="btn-icone hamburguer" onClick={() => setAberto(!aberto)} aria-label="Abrir menu">☰</button>
+          <button className={`btn-gaveta${menuVisivel ? " aberta" : ""}`} onClick={alternarGaveta} aria-controls="menu-lateral" aria-expanded={menuVisivel} title={menuVisivel ? "Recolher o menu" : "Abrir o menu"}>
+            <span className="gaveta-icone" aria-hidden><i /><i /><i /></span><span className="gaveta-txt">Menu</span>
+          </button>
           <AssistenteIA />
           <div className="topo-acoes">
+            <button className={`btn-tema tema-${modo}`} onClick={alternar} title={`Tema: ${NOME_TEMA[modo]} — clique para ${NOME_TEMA[PROXIMO_TEMA[modo]].toLowerCase()}`} aria-label={`Tema ${NOME_TEMA[modo]}. Mudar para ${NOME_TEMA[PROXIMO_TEMA[modo]]}`}>
+              <span className={`tema-astro ${efetivo}`} aria-hidden />
+              <span className="tema-txt">{modo === "auto" ? `Auto · ${efetivo === "dia" ? "Dia" : "Noite"}` : NOME_TEMA[modo]}</span>
+            </button>
             {podeAbrirChamado(eu, eu.filial_id) && <button className="btn btn-pri" onClick={() => ir("chamados/novo")}>+ Novo chamado</button>}
           </div>
         </header>

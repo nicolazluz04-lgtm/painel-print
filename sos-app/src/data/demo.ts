@@ -12,7 +12,11 @@ const CHAVE = "gestao-sos-demo-v2";
 export function lerDemo(): Dados {
   try {
     const t = localStorage.getItem(CHAVE);
-    if (t) { const d = JSON.parse(t) as Dados; d.config = { ...CONFIG_PADRAO, ...d.config }; return d; }
+    if (t) {
+      const d = JSON.parse(t) as Dados; d.config = { ...CONFIG_PADRAO, ...d.config };
+      d.usuarios.forEach((u) => { if (!u.login) u.login = u.id.replace(/^us-/, ""); });
+      return d;
+    }
   } catch { /* dados corrompidos: recria */ }
   const d = dadosDeExemplo();
   gravar(d);
@@ -146,4 +150,25 @@ export function criarDemo(usuario: Usuario): Armazenamento {
     },
     async sair() { /* nada a encerrar */ },
   };
+}
+
+// ---- senhas do modo demonstração (só neste navegador; guardadas como hash SHA-256) ----
+const CHAVE_SENHAS = "gestao-sos-demo-senhas";
+/** Senha inicial de todos os usuários fictícios da demonstração. */
+export const SENHA_DEMO_PADRAO = "sos12345";
+async function hash(txt: string) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("gestao-sos|" + txt));
+  return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+function lerSenhas(): Record<string, string> { try { return JSON.parse(localStorage.getItem(CHAVE_SENHAS) || "{}"); } catch { return {}; } }
+export async function definirSenhaDemo(usuarioId: string, senha: string) {
+  const s = lerSenhas(); s[usuarioId] = await hash(senha); localStorage.setItem(CHAVE_SENHAS, JSON.stringify(s));
+}
+export async function entrarDemo(login: string, senha: string): Promise<Usuario> {
+  const l = login.trim().toLowerCase();
+  const u = lerDemo().usuarios.find((x) => x.ativo && (x.login === l || x.email === l));
+  const guardada = u ? lerSenhas()[u.id] : undefined;
+  const ok = u && (guardada ? guardada === await hash(senha) : senha === SENHA_DEMO_PADRAO);
+  if (!u || !ok) throw new Error("Usuário ou senha incorretos.");
+  return u;
 }

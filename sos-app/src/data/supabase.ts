@@ -30,9 +30,19 @@ function erro(e: { message: string } | null) {
   throw new Error(m);
 }
 
-export async function entrarSupabase(email: string, senha: string): Promise<Usuario> {
-  const r = await sb().auth.signInWithPassword({ email: email.trim().toLowerCase(), password: senha });
-  if (r.error) throw new Error(r.error.message === "Invalid login credentials" ? "E-mail ou senha incorretos." : r.error.message);
+/**
+ * Cada pessoa entra com o próprio USUÁRIO (ex.: "ana.souza"). No Supabase Auth a conta fica com um
+ * e-mail técnico "<usuário>@DOMINIO_LOGIN", que nunca recebe mensagens; quem digitar um e-mail real
+ * cadastrado também consegue entrar (contas antigas).
+ */
+export const DOMINIO_LOGIN = "usuarios.gestao-sos.local";
+export const emailDoLogin = (login: string) => `${login.trim().toLowerCase()}@${DOMINIO_LOGIN}`;
+export const LOGIN_VALIDO = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+
+export async function entrarSupabase(usuarioOuEmail: string, senha: string): Promise<Usuario> {
+  const v = usuarioOuEmail.trim().toLowerCase();
+  const r = await sb().auth.signInWithPassword({ email: v.includes("@") ? v : emailDoLogin(v), password: senha });
+  if (r.error) throw new Error(r.error.message === "Invalid login credentials" ? "Usuário ou senha incorretos." : r.error.message);
   return perfilDaSessao();
 }
 
@@ -40,7 +50,9 @@ export async function entrarSupabase(email: string, senha: string): Promise<Usua
 export async function perfilDaSessao(): Promise<Usuario> {
   const s = (await sb().auth.getSession()).data.session;
   if (!s) throw new Error("Sessão expirada.");
-  const r = await sb().from("sos_usuarios").select("*").eq("email", (s.user.email ?? "").toLowerCase()).eq("ativo", true).maybeSingle();
+  const em = (s.user.email ?? "").toLowerCase();
+  const q = sb().from("sos_usuarios").select("*").eq("ativo", true);
+  const r = await (em.endsWith("@" + DOMINIO_LOGIN) ? q.eq("login", em.slice(0, -DOMINIO_LOGIN.length - 1)) : q.eq("email", em)).maybeSingle();
   if (r.error || !r.data) {
     await sb().auth.signOut();
     throw new Error("Seu login não está cadastrado (ou está inativo) na Gestão SOS. Peça ao supervisor.");

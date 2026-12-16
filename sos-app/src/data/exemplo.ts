@@ -35,7 +35,7 @@ export function dadosDeExemplo(agora = new Date()): Dados {
   ];
 
   const u = (id: string, nome: string, perfil: Usuario["perfil"], cor: string, atendente: boolean, filial_id: string | null = null): Usuario =>
-    ({ id, nome, email: `${id.replace("us-", "")}@exemplo.invalid`, perfil, cor, atendente, filial_id, telefone: "", ativo: true });
+    ({ id, nome, login: id.replace("us-", ""), email: `${id.replace("us-", "")}@exemplo.invalid`, perfil, cor, atendente, filial_id, telefone: "", ativo: true });
   const usuarios: Usuario[] = [
     u("us-ana", "Ana (Supervisora)", "supervisor", "#0f766e", false),
     u("us-carlos", "Carlos", "equipe", "#2563eb", true),

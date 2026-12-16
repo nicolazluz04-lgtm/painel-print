@@ -6,6 +6,9 @@ export type Perfil = "supervisor" | "equipe" | "filial" | "financeiro";
 export interface Usuario {
   id: string;
   nome: string;
+  /** Usuário de acesso (login), único: letras minúsculas, números, ponto, hífen ou sublinhado. */
+  login: string;
+  /** E-mail de contato (opcional). */
   email: string;
   perfil: Perfil;
   /** Cor exclusiva do atendente (contorno dos cards e marcador no mapa). */

@@ -1,23 +1,37 @@
-// Cria o acesso (login e senha no Supabase Auth) de um usuário já cadastrado em sos_usuarios,
+// Define o acesso (usuário e senha no Supabase Auth) de uma pessoa já cadastrada em sos_usuarios,
 // ou troca a senha. Só o supervisor: quem decide é o banco (sos_perfil() com o login de quem chamou).
-// POST { email, senha }
+// POST { login, senha }   (compatível: { email, senha } para contas antigas por e-mail)
+// A conta do Auth usa o e-mail técnico "<login>@usuarios.gestao-sos.local" (nunca recebe mensagens).
 import { barrar, comoUsuario, json, servico } from "../_sos/http.ts";
+
+const DOMINIO_LOGIN = "usuarios.gestao-sos.local";
+const LOGIN_VALIDO = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 
 Deno.serve(async (req) => {
   const p = barrar(req); if (p) return p;
   if (req.method !== "POST") return json(req, { erro: "Método não permitido." }, 405);
   const perfil = await comoUsuario(req).rpc("sos_perfil");
-  if (perfil.data !== "supervisor") return json(req, { erro: "Somente o supervisor cria acessos." }, 403);
+  if (perfil.data !== "supervisor") return json(req, { erro: "Somente o supervisor define acessos." }, 403);
 
   const b = await req.json().catch(() => ({}));
-  const email = String(b.email ?? "").trim().toLowerCase();
+  const login = String(b.login ?? "").trim().toLowerCase();
+  const emailAntigo = String(b.email ?? "").trim().toLowerCase();
   const senha = String(b.senha ?? "");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(req, { erro: "E-mail inválido." }, 400);
   if (senha.length < 8) return json(req, { erro: "A senha precisa ter pelo menos 8 caracteres." }, 400);
 
   const sb = servico();
-  const cad = await sb.from("sos_usuarios").select("id").eq("email", email).maybeSingle();
-  if (!cad.data) return json(req, { erro: "Cadastre o usuário na Gestão SOS antes de criar o acesso." }, 400);
+  let email: string;
+  if (login) {
+    if (!LOGIN_VALIDO.test(login)) return json(req, { erro: "Usuário inválido." }, 400);
+    const cad = await sb.from("sos_usuarios").select("id").eq("login", login).maybeSingle();
+    if (!cad.data) return json(req, { erro: "Cadastre a pessoa na Gestão SOS antes de definir a senha." }, 400);
+    email = `${login}@${DOMINIO_LOGIN}`;
+  } else {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAntigo)) return json(req, { erro: "Informe o usuário." }, 400);
+    const cad = await sb.from("sos_usuarios").select("id").eq("email", emailAntigo).maybeSingle();
+    if (!cad.data) return json(req, { erro: "Cadastre a pessoa na Gestão SOS antes de definir a senha." }, 400);
+    email = emailAntigo;
+  }
 
   // Procura a conta no Auth (paginado).
   let id: string | null = null;

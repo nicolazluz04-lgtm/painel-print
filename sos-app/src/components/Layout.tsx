@@ -4,6 +4,7 @@ import { useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
 import { Bolinha } from "./ui";
 import { AssistenteIA } from "./OrbeIA";
+import { LogoPrint } from "./LogoPrint";
 import { NOME_TEMA, PROXIMO_TEMA, useTema } from "../lib/tema";
 
 const CHAVE_GAVETA = "sos-gaveta";
@@ -39,7 +40,7 @@ export function Layout({ tela, children }: { tela: string; children: ReactNode }
   return (
     <div className={`app${aberto ? " menu-aberto" : ""}${gavetaFechada ? " gaveta-fechada" : ""}`}>
       <aside className="lateral" id="menu-lateral" aria-label="Menu principal">
-        <div className="marca"><span className="marca-logo">SOS</span><div><strong>Gestão SOS</strong><small>Socorro mecânico e operacional</small></div></div>
+        <div className="marca"><LogoPrint className="marca-print" /><div><strong>Gestão SOS</strong><small>Socorro mecânico e operacional</small></div></div>
         <nav>
           {MENU.filter((m) => podeVerTela(eu, m.tela)).map((m) => (
             <a key={m.tela} href={`#/${m.tela}`} className={tela === m.tela ? "ativo" : ""} onClick={() => setAberto(false)} aria-current={tela === m.tela ? "page" : undefined}>
@@ -48,7 +49,7 @@ export function Layout({ tela, children }: { tela: string; children: ReactNode }
           ))}
         </nav>
         <div className="lateral-rodape">
-          <div className="quem"><Bolinha cor={eu.cor} tamanho={12} /><div><strong>{eu.nome}</strong><small>{NOME_PERFIL[eu.perfil]}</small></div></div>
+          <div className="quem"><Bolinha cor={eu.cor} tamanho={12} /><div><strong>{eu.nome}</strong><small>{NOME_PERFIL[eu.perfil]}{eu.login ? ` · ${eu.login}` : ""}</small></div></div>
           <button className="btn btn-sec largo" onClick={() => sair()}>Sair</button>
         </div>
       </aside>

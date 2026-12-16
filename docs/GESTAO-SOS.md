@@ -6,7 +6,7 @@ preparo para WhatsApp e GPS. É **independente do painel antigo** (Control Tower
 
 - Endereço (depois de publicado): `https://painel-print.vercel.app/sos/`
 - Código: `sos-app/` (React + TypeScript + Vite) → gera `sos/` (site publicado)
-- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql` e `103_sos_financeiro.sql`
+- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql` e `104_sos_login_usuario.sql`
 - Funções: `supabase/functions/sos-usuarios`, `sos-whatsapp`, `sos-gps` (+ `_sos/http.ts`)
 
 ## Arquitetura e decisões
@@ -43,6 +43,20 @@ Navegador (computador ou celular)
 | Analista financeiro | todos os chamados (leitura) e todas as solicitações de pagamento | aprovar, marcar como pago (vira custo do chamado) ou recusar com motivo; não abre chamado nem mexe em cadastros |
 
 A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS de `101_sos_schema.sql` e `103_sos_financeiro.sql` (banco).
+
+## Acesso: um usuário para cada pessoa
+
+- Cada pessoa entra com o **próprio usuário e senha** (ex.: `ana.souza`). O usuário é único, em minúsculas, sem espaço nem acento.
+- O supervisor cadastra a pessoa em **Cadastros › Usuários** e, ao abrir o cadastro, define ou troca a senha (**Definir senha**). Ninguém vê a senha de ninguém.
+- No Supabase Auth a conta fica com o e-mail técnico `<usuário>@usuarios.gestao-sos.local`, que nunca recebe mensagens; o e-mail real é opcional, só para contato. Contas antigas por e-mail continuam entrando.
+- A Edge Function `sos-usuarios` cria/atualiza a conta (só o supervisor, conferido no banco). Regras e testes: `104_sos_login_usuario.sql` e `supabase/testes/sos_teste_login.sql`.
+- Na demonstração, os usuários de exemplo (`ana`, `carlos`, `marcos`, `bianca`, `filial-cps`…) entram com a senha inicial `sos12345`; senhas trocadas ficam só naquele navegador.
+
+## Visual
+
+- Logomarca da Print no menu, na tela de entrada e no ícone da aba (`sos-app/public/logo-print.png`, o mesmo arquivo do painel atual).
+- Menu lateral em **gaveta**: o botão **Menu** recolhe e abre (a escolha fica guardada no navegador).
+- Tema **Dia / Noite / Automático** (automático: dia das 6h às 18h, noite fora disso). No tema noite o mapa também escurece.
 
 ## Dashboard
 
@@ -119,8 +133,8 @@ Para enviar de verdade:
 
 ## Colocar no ar com dados reais
 
-1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql` e `103_sos_financeiro.sql` no projeto Supabase.
-2. Criar o primeiro supervisor (conta no Auth + linha em `sos_usuarios` com `perfil = 'supervisor'`, ver fim do 101).
+1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql` e `104_sos_login_usuario.sql` no projeto Supabase.
+2. Criar o primeiro supervisor: linha em `sos_usuarios` com `login` e `perfil = 'supervisor'` e, no Auth, a conta `<login>@usuarios.gestao-sos.local` com a senha dele (depois disso, ele mesmo cria as senhas dos outros na tela).
 3. `supabase functions deploy sos-usuarios` (para o supervisor criar os acessos pela tela de Usuários).
 4. Preencher `sos-app/public/config.js` com a URL e a chave **publishable** do projeto e gerar o site (`npm run build`).
 5. Cadastrar filiais, atendentes (com cores), motoristas, veículos, marcas e modelos.

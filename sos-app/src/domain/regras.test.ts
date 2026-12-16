@@ -103,7 +103,7 @@ describe("linha do tempo", () => {
 });
 
 describe("permissões por perfil", () => {
-  const u = (p: Partial<Usuario>): Usuario => ({ id: "u", nome: "", email: "", perfil: "equipe", cor: "#000000", atendente: true, filial_id: null, telefone: "", ativo: true, ...p });
+  const u = (p: Partial<Usuario>): Usuario => ({ id: "u", nome: "", login: "u", email: "", perfil: "equipe", cor: "#000000", atendente: true, filial_id: null, telefone: "", ativo: true, ...p });
   const sup = u({ id: "sup", perfil: "supervisor" }), carlos = u({ id: "carlos" }), fil = u({ id: "fil", perfil: "filial", filial_id: "f1", atendente: false });
   it("telas", () => {
     expect(podeVerTela(sup, "configuracoes")).toBe(true);
@@ -170,7 +170,7 @@ import { podeDecidirPagamento, podeSolicitarPagamento, podeVerPagamento, podeAbr
 describe("financeiro", () => {
   const base: NovoPagamento = { prestador_nome: "Guincho X", prestador_documento: "", prestador_telefone: "", servico: "Guincho", valor: 500, categoria_id: null,
     faturado: false, pix_tipo: "cpf", pix_chave: "000", vencimento: null, nota_fiscal: "", pedido_compra: "", observacao: "" };
-  const us = (perfil: Usuario["perfil"], id = "u"): Usuario => ({ id, nome: id, email: "", perfil, cor: "#000000", atendente: perfil === "equipe", filial_id: perfil === "filial" ? "f1" : null, telefone: "", ativo: true });
+  const us = (perfil: Usuario["perfil"], id = "u"): Usuario => ({ id, nome: id, login: id, email: "", perfil, cor: "#000000", atendente: perfil === "equipe", filial_id: perfil === "filial" ? "f1" : null, telefone: "", ativo: true });
   it("valida PIX ou faturado", () => {
     expect(validarPagamento(base)).toBeNull();
     expect(validarPagamento({ ...base, pix_chave: " " })).toMatch(/chave PIX/);

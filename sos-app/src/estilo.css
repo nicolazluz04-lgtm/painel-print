@@ -771,3 +771,33 @@ article.pg-card { color: var(--texto); }
 [data-tema="escuro"] :is(.pg-valor, .pg-conf-valor, .pg-carimbo small, .abas a.ativo, .abas button.ativo, .form-grade fieldset legend, .kpi.fin-pago .kpi-valor, .tom-bom .ind-selo) { color: var(--print-vivo); }
 [data-tema="escuro"] :is(.abas a.ativo, .abas button.ativo) { border-bottom-color: var(--print-vivo); }
 [data-tema="escuro"] .pg-carimbo { color: var(--print-vivo); border-color: var(--print-vivo); }
+
+/* ── Logomarca da Print ── */
+.logo-print { display: block; height: auto; user-select: none; }
+.marca-print { width: 74px; flex: none; filter: drop-shadow(0 0 6px rgba(37,214,71,.35)); }
+.marca { gap: 12px; }
+
+/* ── Tela de entrada (sempre escura, com a logo em destaque) ── */
+.login { background:
+  radial-gradient(900px 500px at 10% -10%, rgba(37,214,71,.22), transparent 60%),
+  radial-gradient(800px 500px at 110% 110%, rgba(20,110,31,.35), transparent 60%),
+  linear-gradient(160deg, #04140a, #07111f 70%); }
+.login, .login * { --superficie: #0e1b2e; --superficie-2: #132339; --borda: #1f3149; --borda-forte: #2c4462; --texto: #e6eef9; --texto-2: #b3c3d8; --texto-3: #8ea2bc; }
+.login .login-cartao { background: rgba(10,22,38,.88); border: 1px solid rgba(37,214,71,.18); color: var(--texto); backdrop-filter: blur(10px); padding: 30px 28px; box-shadow: 0 30px 80px -30px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.03); color-scheme: dark; }
+.login-marca { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.login-logo { width: 150px; margin-bottom: 8px; filter: drop-shadow(0 0 14px rgba(37,214,71,.45)); }
+.login-marca strong { font-size: 22px; letter-spacing: .01em; }
+.login-marca small { color: var(--texto-3); font-size: 13px; }
+.login .campo input { background: #0b1626; color: var(--texto); border-color: var(--borda-forte); min-height: 44px; font-size: 15px; }
+.login .campo input:focus { outline: 2px solid rgba(37,214,71,.5); border-color: var(--print-vivo); }
+.login-entrar { min-height: 46px; font-size: 15px; background: var(--print-vivo); color: var(--print-escuro); }
+.login-dica { margin: 0; font-size: 12px; color: var(--texto-3); text-align: center; }
+.login-selo-demo { margin: 0; text-align: center; font-size: 11px; font-weight: 800; letter-spacing: .06em; color: #fde68a; background: #3a2a06; border: 1px solid #6b4e0c; border-radius: 6px; padding: 5px 8px; }
+.login .btn-link { color: #5ee08a; }
+.login code { background: #1a2b44; color: #e6eef9; }
+.login .btn-demo { background: var(--superficie-2); color: var(--texto); border-color: var(--borda); }
+.login .btn-demo:hover { background: #12304a; }
+.login .login-demo { border-top-color: var(--borda); }
+.login .check { color: var(--texto-2); }
+.login .aviso-config { background: #2e1a0b; color: #fed7aa; border-color: #7c3a12; }
+.acesso-box { display: grid; gap: 6px; }

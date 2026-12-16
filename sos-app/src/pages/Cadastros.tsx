@@ -7,6 +7,8 @@ import { formatarPlaca, normalizarPlaca, placaValida } from "../domain/regras";
 import type { Colecao, Dados, Desenho } from "../domain/tipos";
 import { useSOS } from "../data/store";
 import { criarAcesso } from "../data/usuarios";
+import { LOGIN_VALIDO } from "../data/supabase";
+import { SENHA_DEMO_PADRAO } from "../data/demo";
 import { km } from "../lib/formato";
 import { irPara } from "../lib/rota";
 
@@ -25,7 +27,8 @@ function corRepetida(r: Linha, d: Dados) {
 }
 const CAMPOS_USUARIO: CampoDef[] = [
   { k: "nome", rotulo: "Nome", tipo: "texto", obrigatorio: true },
-  { k: "email", rotulo: "E-mail (login)", tipo: "email", obrigatorio: true },
+  { k: "login", rotulo: "Usuário de acesso", tipo: "texto", obrigatorio: true, dica: "É o que a pessoa digita para entrar. Ex.: ana.souza (minúsculas, sem espaço)." },
+  { k: "email", rotulo: "E-mail (opcional)", tipo: "email" },
   { k: "perfil", rotulo: "Perfil", tipo: "select", obrigatorio: true, padrao: "equipe", opcoes: () => Object.entries(NOME_PERFIL).map(([v, n]) => ({ v, n })) },
   { k: "filial_id", rotulo: "Filial (perfil Filial)", tipo: "select", opcoes: op("filiais") },
   { k: "atendente", rotulo: "É atendente (recebe chamados)", tipo: "bool", padrao: true },
@@ -34,14 +37,16 @@ const CAMPOS_USUARIO: CampoDef[] = [
   { k: "ativo", rotulo: "Ativo", tipo: "bool", padrao: true },
 ];
 const validarUsuario = (r: Linha, d: Dados) => {
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(r.email))) return "E-mail inválido.";
-  if (d.usuarios.some((u) => u.id !== r.id && u.email === String(r.email).toLowerCase())) return "Já existe um usuário com este e-mail.";
+  if (!LOGIN_VALIDO.test(String(r.login))) return "Usuário de acesso inválido: use de 3 a 30 letras minúsculas, números, ponto, hífen ou sublinhado, sem espaço nem acento.";
+  if (d.usuarios.some((u) => u.id !== r.id && u.login === String(r.login))) return "Já existe uma pessoa com este usuário de acesso.";
+  if (r.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(r.email))) return "E-mail inválido.";
+  if (r.email && d.usuarios.some((u) => u.id !== r.id && u.email === String(r.email).toLowerCase())) return "Já existe um usuário com este e-mail.";
   if (r.perfil === "filial" && !r.filial_id) return "Usuário de filial precisa ter a filial.";
   return corRepetida(r, d);
 };
 const COLS_USUARIO: Def["colunas"] = [
   { rotulo: "Nome", valor: (r) => <><Bolinha cor={String(r.cor)} /> {String(r.nome)}</> },
-  { rotulo: "E-mail", valor: (r) => String(r.email) },
+  { rotulo: "Usuário", valor: (r) => <code>{String(r.login ?? "")}</code> },
   { rotulo: "Perfil", valor: (r) => NOME_PERFIL[r.perfil as keyof typeof NOME_PERFIL] },
   { rotulo: "Filial", valor: (r, d) => nomeDe(d, "filiais", r.filial_id) },
   { rotulo: "Atendente", valor: (r) => (r.atendente ? "Sim" : "Não") },
@@ -145,6 +150,8 @@ function FormCadastro({ def, inicial, aoFechar }: { def: Def; inicial: Partial<L
     for (const c of def.campos) if (c.obrigatorio && (r[c.k] == null || String(r[c.k]).trim() === "")) return setErro(`Preencha: ${c.rotulo}.`);
     const linha: Linha = { ...r };
     if (typeof linha.email === "string") linha.email = linha.email.trim().toLowerCase();
+    if (typeof linha.login === "string") linha.login = linha.login.trim().toLowerCase();
+    if (def.col === "usuarios" && !linha.email) linha.email = null;
     const msg = def.validar?.(linha, dados);
     if (msg) return setErro(msg);
     const { id, ...resto } = linha;
@@ -189,12 +196,14 @@ function FormCadastro({ def, inicial, aoFechar }: { def: Def; inicial: Partial<L
         })}
       </div>
       {def.col === "usuarios" && (
-        <div className="nota-info">
-          {arm.modo === "demo" ? "Modo demonstração: o login é escolhido na tela de entrada; não há senha." : (
-            <>O login usa o e-mail acima. {novo ? "Depois de salvar, abra o usuário de novo para criar o acesso." : (
-              <span className="linha-senha">Criar acesso / nova senha: <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="mín. 8 caracteres" aria-label="Senha" />
-                <button className="btn btn-sec" onClick={async () => { try { await criarAcesso(String(r.email), senha); avisar("ok", "Acesso criado/atualizado."); setSenha(""); } catch (e) { setErro((e as Error).message); } }}>Definir</button></span>)}</>
-          )}
+        <div className="nota-info acesso-box">
+          <strong>Acesso ao sistema</strong>
+          {novo ? <span>Depois de salvar, abra a pessoa de novo para definir a senha dela.</span> : (<>
+            <span>A pessoa entra com o usuário <code>{String(r.login || "—")}</code> e a senha definida aqui. Ninguém mais vê a senha; para trocar, defina uma nova.
+              {arm.modo === "demo" && <> Na demonstração, a senha inicial de todos é <code>{SENHA_DEMO_PADRAO}</code>.</>}</span>
+            <span className="linha-senha"><input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="Nova senha (mín. 8 caracteres)" aria-label="Nova senha" autoComplete="new-password" />
+              <button className="btn btn-sec" onClick={async () => { try { await criarAcesso(arm.modo, { id: r.id, login: String(inicial.login ?? "") }, senha); avisar("ok", `Senha de ${String(r.nome)} definida.`); setSenha(""); } catch (e) { setErro((e as Error).message); } }}>Definir senha</button></span>
+          </>)}
         </div>
       )}
       {erro && <p className="erro-texto" role="alert">{erro}</p>}

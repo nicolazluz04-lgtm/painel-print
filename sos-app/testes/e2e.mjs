@@ -22,9 +22,14 @@ async function novaPagina(opts = { viewport: { width: 1440, height: 900 } }) {
   return p;
 }
 async function foto(p, nome, cheia = false) { if (SAIDA) await p.screenshot({ path: `${SAIDA}/${nome}.png`, fullPage: cheia }); }
-async function entrar(p, nome) {
+async function preencherLogin(p, usuario, senha) {
+  await p.getByLabel("Usuário").fill(usuario);
+  await p.getByLabel("Senha", { exact: true }).fill(senha);
+  await p.getByRole("button", { name: "Entrar", exact: true }).click();
+}
+async function entrar(p, usuario, senha = "sos12345") {
   await p.goto(URL);
-  await p.getByRole("button", { name: new RegExp("^" + nome) }).click();
+  await preencherLogin(p, usuario, senha);
   await p.locator(".kpis").waitFor();
 }
 const kpi = async (p, rotulo) => Number(await p.locator(".kpi", { hasText: rotulo }).locator(".kpi-valor").innerText());
@@ -35,8 +40,13 @@ await p.goto(URL);
 await p.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
 await p.goto(URL);
 await foto(p, "01-login");
-await entrar(p, "Ana");
-ok("login demo como supervisor");
+assert.ok(await p.locator(".login-logo").evaluate((i) => i.complete && i.naturalWidth > 0), "logo da Print carregada");
+await preencherLogin(p, "ana", "senha-errada");
+assert.match(await p.locator(".erro-texto").innerText(), /Usuário ou senha incorretos/);
+await entrar(p, "ana");
+assert.ok(await p.locator(".marca-print").evaluate((i) => i.complete && i.naturalWidth > 0), "logo no menu");
+assert.match(await p.locator(".quem").innerText(), /ana/);
+ok("login com usuário e senha (senha errada recusada), logo da Print na entrada e no menu");
 const quadro = () => p.locator(".orbe-ia").evaluate((c) => c.toDataURL());
 const q1 = await quadro(); await p.waitForTimeout(400); const q2 = await quadro();
 assert.notEqual(q1, q2, "círculo de IA animando");
@@ -290,7 +300,14 @@ ok(`financeiro: ${placaFase} liberado no card, pagamento solicitado (PIX, PC-777
 // cadastros: cor exclusiva e novo tipo de ocorrência
 await p.goto(URL + "#/cadastros/atendentes/novo");
 await p.getByLabel("Nome *").fill("Novo Atendente");
-await p.getByLabel("E-mail (login) *").fill("novo@exemplo.invalid");
+await p.getByLabel("Usuário de acesso *").fill("Carlos");
+await p.getByLabel("Cor do atendente").fill("#0891b2");
+await p.getByRole("button", { name: "Salvar" }).click();
+assert.match(await p.locator(".modal .erro-texto").innerText(), /Já existe uma pessoa com este usuário/);
+await p.getByLabel("Usuário de acesso *").fill("novo atendente");
+await p.getByRole("button", { name: "Salvar" }).click();
+assert.match(await p.locator(".modal .erro-texto").innerText(), /sem espaço/);
+await p.getByLabel("Usuário de acesso *").fill("novo.atendente");
 await p.getByLabel("Cor do atendente").fill("#2563eb");
 await p.getByRole("button", { name: "Salvar" }).click();
 assert.match(await p.locator(".modal .erro-texto").innerText(), /Carlos/);
@@ -349,10 +366,27 @@ assert.doesNotMatch(await p.locator(".tabela").innerText(), /Enviada\b/);
 ok("frota (8 desenhos), auditoria e notificações (nenhuma marcada como enviada)");
 await foto(p, "10-notificacoes");
 
+// ── Supervisor define a senha de cada pessoa ──
+await p.goto(URL + "#/cadastros/usuarios");
+assert.match(await p.locator(".tabela").innerText(), /carlos/);
+await p.goto(URL + "#/cadastros/usuarios/us-carlos");
+await p.getByLabel("Nova senha").fill("carlos-nova-1");
+await p.getByRole("button", { name: "Definir senha" }).click();
+await p.locator(".aviso", { hasText: "Senha de Carlos definida" }).waitFor();
+await p.locator(".modal").getByRole("button", { name: "Cancelar" }).click();
+await p.getByRole("button", { name: "Sair" }).click();
+await preencherLogin(p, "carlos", "sos12345");
+assert.match(await p.locator(".erro-texto").innerText(), /incorretos/, "senha antiga não vale mais");
+await preencherLogin(p, "carlos", "carlos-nova-1");
+await p.locator(".kpis").waitFor();
+assert.match(await p.locator(".quem").innerText(), /Carlos/);
+await p.getByRole("button", { name: "Sair" }).click();
+ok("supervisor define a senha do Carlos; senha antiga recusada, nova aceita");
+
 // ── Analista financeiro ──
 const fin = await novaPagina();
 await fin.goto(URL);
-await fin.getByRole("button", { name: /Bianca/ }).click();
+await preencherLogin(fin, "bianca", "sos12345");
 await fin.locator(".pg-card").first().waitFor();
 assert.match(await fin.locator("h1").innerText(), /Financeiro/);
 assert.equal(await fin.locator('a[href="#/cadastros"]').count(), 0);
@@ -367,7 +401,7 @@ ok(`analista financeiro: entra direto no Financeiro (${pendFin} pendentes), apro
 // ── Equipe SOS (Carlos) ──
 const e = await novaPagina();
 await e.goto(URL);
-await entrar(e, "Carlos");
+await entrar(e, "carlos");
 const visiveis = await e.locator(".grade-cards .card-veiculo").evaluateAll((els) => els.map((x) => getComputedStyle(x).borderTopColor));
 assert.ok(visiveis.every((c) => c === "rgb(37, 99, 235)" || c === "rgb(148, 163, 184)"), "equipe vê só os seus e os sem responsável");
 assert.equal(await e.locator('a[href="#/cadastros"]').count(), 0);
@@ -386,7 +420,7 @@ ok("equipe: vê só os seus + sem responsável, sem cadastros/config, assume cha
 // ── Filial ──
 const f = await novaPagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await f.goto(URL);
-await entrar(f, "Filial Campinas");
+await entrar(f, "filial-cps");
 const cidades = await f.locator(".card-veiculo dd[title]").evaluateAll((els) => els.map((x) => x.getAttribute("title")).filter((t) => /Filial/.test(t)));
 assert.ok(cidades.length && cidades.every((c) => c === "Filial Campinas (exemplo)"), "filial vê só a sua");
 await foto(f, "11-celular-dashboard");

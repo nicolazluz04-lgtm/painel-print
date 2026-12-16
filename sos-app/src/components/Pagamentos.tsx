@@ -79,29 +79,48 @@ export function ModalSolicitarPagamento({ c, aoFechar }: { c: Chamado; aoFechar:
 }
 
 export function ModalDecisao({ p, acao, aoFechar }: { p: Pagamento; acao: AcaoPagamento; aoFechar: () => void }) {
-  const { decidirPagamento, avisar } = useSOS();
+  const { decidirPagamento, avisar, eu } = useSOS();
+  const hoje = new Date().toISOString().slice(0, 10);
   const [motivo, setMotivo] = useState("");
   const [arquivos, setArquivos] = useState<File[]>([]);
+  const [pagoEm, setPagoEm] = useState(hoje);
+  const [confirmo, setConfirmo] = useState(false);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
+  const pagar = acao === "pagar";
   async function confirmar() {
+    if (pagar && !confirmo) return setErro("Marque a confirmação de que o pagamento foi feito.");
     setSalvando(true); setErro("");
     try {
-      await decidirPagamento(p, acao, motivo, arquivos);
-      avisar("ok", `Pagamento #${p.numero}: ${NOME_ACAO[acao].toLowerCase()} registrado.`);
+      await decidirPagamento(p, acao, motivo, arquivos, pagar ? pagoEm : undefined);
+      avisar("ok", pagar ? `Pagamento #${p.numero} confirmado como PAGO por ${eu.nome}.` : `Pagamento #${p.numero}: ${NOME_ACAO[acao].toLowerCase()} registrado.`);
       aoFechar();
     } catch (x) { setErro((x as Error).message); setSalvando(false); }
   }
   return (
-    <Modal largura={460} aoFechar={aoFechar} titulo={`${NOME_ACAO[acao]} · pagamento #${p.numero}`}
+    <Modal largura={500} aoFechar={aoFechar} titulo={pagar ? `Confirmar pagamento #${p.numero}` : `${NOME_ACAO[acao]} · pagamento #${p.numero}`}
       rodape={<><button className="btn btn-sec" onClick={aoFechar}>Cancelar</button>
-        <button className={`btn ${acao === "recusar" ? "btn-perigo" : "btn-pri"}`} disabled={salvando} onClick={confirmar}>{salvando ? "Salvando…" : NOME_ACAO[acao]}</button></>}>
-      <p><strong>{p.prestador_nome}</strong> · {moeda(p.valor)} · placa <span className="mono">{formatarPlaca(p.placa)}</span></p>
-      {acao === "pagar" && <p className="sub">O valor entra como custo do chamado, nos relatórios. Anexe o comprovante se quiser.</p>}
+        <button className={`btn ${acao === "recusar" ? "btn-perigo" : "btn-pri"}${pagar ? " btn-pagar" : ""}`} disabled={salvando || (pagar && !confirmo)} onClick={confirmar}>
+          {salvando ? "Salvando…" : pagar ? "✓ OK, foi pago" : NOME_ACAO[acao]}</button></>}>
+      <div className="pg-conf">
+        <div><span className="sub">Prestador</span><strong>{p.prestador_nome}</strong></div>
+        <div><span className="sub">Valor</span><strong className="pg-conf-valor">{moeda(p.valor)}</strong></div>
+        <div><span className="sub">Placa · O.S.</span><strong className="mono">{formatarPlaca(p.placa)}</strong></div>
+        <div><span className="sub">Forma</span><strong>{p.faturado ? `Faturado${p.nota_fiscal ? ` · ${p.nota_fiscal}` : ""}` : `PIX ${p.pix_tipo ? NOME_PIX[p.pix_tipo] : ""}: ${p.pix_chave}`}</strong></div>
+      </div>
+      {pagar && <>
+        <Campo rotulo="Data do pagamento"><input type="date" value={pagoEm} max={hoje} onChange={(e) => setPagoEm(e.target.value || hoje)} /></Campo>
+        <div className="campo"><span className="campo-rotulo">Comprovante (opcional)</span><SeletorArquivos arquivos={arquivos} aoMudar={setArquivos} /></div>
+      </>}
       <Campo rotulo={acao === "recusar" ? "Motivo da recusa *" : "Observação (opcional)"}>
-        <textarea rows={3} value={motivo} onChange={(e) => setMotivo(e.target.value)} aria-label={acao === "recusar" ? "Motivo da recusa" : "Observação da decisão"} />
+        <textarea rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)} aria-label={acao === "recusar" ? "Motivo da recusa" : "Observação da decisão"} />
       </Campo>
-      {acao === "pagar" && <SeletorArquivos arquivos={arquivos} aoMudar={setArquivos} />}
+      {pagar && (
+        <label className="pg-confirmo">
+          <input type="checkbox" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} />
+          <span>Confirmo que o pagamento de <strong>{moeda(p.valor)}</strong> para <strong>{p.prestador_nome}</strong> foi feito. Fica registrado com meu nome ({eu.nome}), vira custo do chamado e entra na linha do tempo.</span>
+        </label>
+      )}
       {erro && <p className="erro-texto" role="alert">{erro}</p>}
     </Modal>
   );

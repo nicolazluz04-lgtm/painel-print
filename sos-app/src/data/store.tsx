@@ -22,7 +22,7 @@ interface Ctx {
   lancarCusto(chamado: Chamado, c: Omit<Custo, "id" | "chamado_id" | "lancado_por" | "criado_em">): Promise<void>;
   reportar(r: Omit<Reporte, "id" | "usuario_id" | "usuario_nome" | "criado_em">, arquivos: File[]): Promise<Reporte>;
   solicitarPagamento(chamado: Chamado, p: NovoPagamento, arquivos: File[]): Promise<Pagamento>;
-  decidirPagamento(p: Pagamento, acao: AcaoPagamento, motivo: string, arquivos: File[]): Promise<void>;
+  decidirPagamento(p: Pagamento, acao: AcaoPagamento, motivo: string, arquivos: File[], pagoEm?: string): Promise<void>;
   registrarPosicao(chamado: Chamado, lat: number, lng: number, fonte: Posicao["fonte"]): Promise<void>;
   salvarCadastro<T extends { id: string }>(col: Colecao, row: Partial<T> & { id?: string }): Promise<void>;
   excluirCadastro(col: Colecao, id: string): Promise<void>;
@@ -132,20 +132,27 @@ export function ProvedorSOS({ arm, dadosIniciais, aoSair, children }: { arm: Arm
       await recarregar();
       return novo;
     },
-    async decidirPagamento(p, acao, motivo, arquivos) {
+    async decidirPagamento(p, acao, motivo, arquivos, pagoEm) {
       if (!P.podeDecidirPagamento(eu)) throw new ErroPermissao();
       const novo = transicaoPagamento(p.status, acao, motivo);
       if (!["aprovado", "pago", "recusado"].includes(novo)) throw new Error(novo);
       const agoraIso = new Date().toISOString();
       const patch: Partial<Pagamento> = { status: novo as Pagamento["status"], decidido_por: eu.nome, decidido_em: agoraIso, motivo: motivo.trim() };
+      // data em que o dinheiro saiu (hoje ou um dia anterior; nunca no futuro)
+      const dataPago = pagoEm && pagoEm < agoraIso.slice(0, 10) ? new Date(pagoEm + "T12:00:00").toISOString() : agoraIso;
+      if (novo === "pago") patch.pago_em = dataPago;
       if (novo === "pago" && arm.modo === "demo") { // no banco quem lança o custo é o gatilho de sos_pagamentos
         // o pagamento vira custo do chamado, para entrar nos relatórios
         const custo = await arm.inserir<Custo>("custos", { chamado_id: p.chamado_id, categoria_id: p.categoria_id, descricao: `${p.servico} (pagamento #${p.numero})`,
-          fornecedor: p.prestador_nome, valor: p.valor, data: agoraIso.slice(0, 10), lancado_por: eu.nome, criado_em: agoraIso });
-        Object.assign(patch, { pago_em: agoraIso, custo_id: custo.id });
+          fornecedor: p.prestador_nome, valor: p.valor, data: dataPago.slice(0, 10), lancado_por: eu.nome, criado_em: agoraIso });
+        patch.custo_id = custo.id;
       }
       await arm.atualizar<Pagamento>("pagamentos", p.id, patch);
       if (arquivos.length) await enviarAnexos(arquivos, { chamado_id: p.chamado_id, pagamento_id: p.id });
+      // fica também na linha do tempo do chamado (observação: não mexe no relógio de alerta)
+      const txt = novo === "pago" ? `Pagamento #${p.numero} confirmado: ${p.prestador_nome}, ${p.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}, pago em ${new Date(dataPago).toLocaleDateString("pt-BR")}`
+        : novo === "aprovado" ? `Pagamento #${p.numero} aprovado (${p.prestador_nome})` : `Pagamento #${p.numero} recusado: ${motivo.trim()}`;
+      await arm.registrarAtualizacao(p.chamado_id, { tipo: "observacao", descricao: motivo.trim() && novo !== "recusado" ? `${txt}. ${motivo.trim()}` : txt });
       await recarregar();
     },
     async registrarPosicao(chamado, lat, lng, fonte) {

@@ -91,10 +91,11 @@ begin
   new.decidido_em := now();
   new.motivo := coalesce(new.motivo, '');
   if new.status = 'pago' then
+    -- data informada de quando o pagamento saiu (nunca no futuro); sem data, agora
+    new.pago_em := least(coalesce(new.pago_em, now()), now());
     insert into public.sos_custos (chamado_id, categoria_id, descricao, fornecedor, valor, data, lancado_por)
-    values (old.chamado_id, old.categoria_id, old.servico || ' (pagamento #' || old.numero || ')', old.prestador_nome, old.valor, current_date, eu.nome)
+    values (old.chamado_id, old.categoria_id, old.servico || ' (pagamento #' || old.numero || ')', old.prestador_nome, old.valor, new.pago_em::date, eu.nome)
     returning id into v_custo;
-    new.pago_em := now();
     new.custo_id := v_custo;
   else
     new.pago_em := null; new.custo_id := null;

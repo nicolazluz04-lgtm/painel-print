@@ -93,10 +93,13 @@ export function Financeiro() {
                   </dl>
                   {anexos.length > 0 && <ListaAnexos anexos={anexos} />}
                 </div>
+                {p.status === "pago" && (
+                  <div className="pg-carimbo" aria-label="Pago"><span>✓ PAGO</span><small>{dataHora(p.pago_em)}</small><small>por {p.decidido_por}</small></div>
+                )}
                 {decide && (p.status === "pendente" || p.status === "aprovado") && (
                   <div className="pg-acoes">
-                    {p.status === "pendente" && <button className="btn btn-sec" onClick={() => setDecisao({ p, acao: "aprovar" })}>✓ Aprovar</button>}
-                    <button className="btn btn-pri" onClick={() => setDecisao({ p, acao: "pagar" })}>$ Marcar como pago</button>
+                    <button className="btn btn-pri btn-pagar" onClick={() => setDecisao({ p, acao: "pagar" })}>$ PAGAMENTO · dar OK</button>
+                    {p.status === "pendente" && <button className="btn btn-sec" onClick={() => setDecisao({ p, acao: "aprovar" })}>✓ Aprovar (pagar depois)</button>}
                     <button className="btn btn-perigo-sec" onClick={() => setDecisao({ p, acao: "recusar" })}>Recusar</button>
                   </div>
                 )}

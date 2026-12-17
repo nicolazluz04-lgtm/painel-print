@@ -6,7 +6,7 @@ preparo para WhatsApp e GPS. É **independente do painel antigo** (Control Tower
 
 - Endereço (depois de publicado): `https://painel-print.vercel.app/sos/`
 - Código: `sos-app/` (React + TypeScript + Vite) → gera `sos/` (site publicado)
-- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql`, `106_sos_defeito_os.sql`, `107_sos_pagamento_passo.sql` e `108_sos_permissoes_gerais.sql`
+- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql`, `106_sos_defeito_os.sql`, `107_sos_pagamento_passo.sql`, `108_sos_permissoes_gerais.sql` e `109_sos_endurecer.sql`
 - Funções: `supabase/functions/sos-usuarios`, `sos-whatsapp`, `sos-gps` (+ `_sos/http.ts`)
 
 ## Arquitetura e decisões
@@ -163,7 +163,7 @@ Para enviar de verdade:
 
 ## Colocar no ar com dados reais
 
-1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql`, `106_sos_defeito_os.sql`, `107_sos_pagamento_passo.sql` e `108_sos_permissoes_gerais.sql` no projeto Supabase.
+1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql`, `106_sos_defeito_os.sql`, `107_sos_pagamento_passo.sql`, `108_sos_permissoes_gerais.sql` e `109_sos_endurecer.sql` no projeto Supabase.
 2. Criar o primeiro supervisor: linha em `sos_usuarios` com `login` e `perfil = 'supervisor'` e, no Auth, a conta `<login>@usuarios.gestao-sos.local` com a senha dele (depois disso, ele mesmo cria as senhas dos outros na tela).
 3. `supabase functions deploy sos-usuarios` (para o supervisor criar os acessos pela tela de Usuários) e `supabase functions deploy sos-sascar-veiculo` (consulta da placa). Os segredos `sascar_user` e `sascar_password` precisam existir no Vault.
 4. Preencher `sos-app/public/config.js` com a URL e a chave **publishable** do projeto e gerar o site (`npm run build`).

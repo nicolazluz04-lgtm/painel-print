@@ -80,3 +80,12 @@ export const DESENHOS_DISPONIVEIS: { id: Desenho; nome: string }[] = [
   { id: "van", nome: "Van" }, { id: "caminhao", nome: "Caminhão" }, { id: "cavalo", nome: "Cavalo mecânico" }, { id: "carreta", nome: "Carreta" },
   { id: "guincho", nome: "Guincho" }, { id: "prancha", nome: "Prancha" }, { id: "leve", nome: "Veículo leve" }, { id: "onibus", nome: "Ônibus" },
 ];
+
+/** Desenhos do painel antigo (traço preto, fundo transparente). Os tipos sem desenho próprio lá usam o traço acima. */
+const FOTO: Partial<Record<Desenho, string>> = { cavalo: "cavalo", carreta: "carreta", prancha: "carreta", caminhao: "truck", guincho: "truck", van: "van" };
+
+export function FiguraVeiculo({ desenho, largura = 120, titulo }: { desenho: Desenho | null | undefined; largura?: number; titulo?: string }) {
+  const f = FOTO[desenho ?? "caminhao"];
+  if (!f) return <VehicleIcon desenho={desenho} largura={largura} titulo={titulo} />;
+  return <img className={`veic-foto veic-${f}`} src={`./veiculos/${f}.webp`} alt={titulo ?? desenho ?? "veículo"} title={titulo} draggable={false} style={{ width: largura }} />;
+}

@@ -241,10 +241,12 @@ describe("indicadores do dashboard", () => {
 });
 
 import { pendenciaAbertura } from "./abertura";
+import { carregarMatriz, complementoObrigatorio, GRUPOS_DEFEITO, ocorrenciaDoGrupo, rotuloComplemento, textoDefeito } from "./defeitos";
 import { FILIAIS_PRINT } from "./filiais";
 describe("abertura de O.S.", () => {
   const ok = () => true;
-  const base = { placa: "ABC1D23", filial_id: "fi-recife", carga: "carregado" as const, tipo_ocorrencia_id: "to-1", descricao: "Pneu furado", km: "", lat: "", lng: "" };
+  const base = { placa: "ABC1D23", filial_id: "fi-recife", carga: "carregado" as const, tipo_ocorrencia_id: "to-1", descricao: "Pneu furado", km: "", lat: "", lng: "",
+    grupo_defeito: "BOR", item_defeito: "Pneu dianteiro", falha_defeito: "Estourado", complemento_defeito: "1º eixo LE", complemento_obrigatorio: true };
   it("abre com tudo preenchido", () => expect(pendenciaAbertura(base, ok)).toBeNull());
   it("exige carregado ou vazio", () => expect(pendenciaAbertura({ ...base, carga: "" }, ok)).toMatch(/carregado ou vazio/));
   it("exige filial, ocorrência e descrição", () => {
@@ -253,6 +255,24 @@ describe("abertura de O.S.", () => {
     expect(pendenciaAbertura({ ...base, descricao: " " }, ok)).toMatch(/Descreva/);
   });
   it("recusa placa inválida", () => expect(pendenciaAbertura({ ...base, placa: "AB12" }, ok)).toMatch(/Placa/));
+  it("exige o defeito da Matriz e o complemento quando a falha pede", () => {
+    expect(pendenciaAbertura({ ...base, falha_defeito: "" }, ok)).toMatch(/Matriz de Defeitos/);
+    expect(pendenciaAbertura({ ...base, complemento_defeito: " " }, ok)).toMatch(/complemento/);
+    expect(pendenciaAbertura({ ...base, complemento_defeito: "", complemento_obrigatorio: false }, ok)).toBeNull();
+  });
+  it("matriz de defeitos do painel antigo: grupos, códigos e tipo de ocorrência pelo grupo", async () => {
+    const m = await carregarMatriz();
+    for (const g of GRUPOS_DEFEITO) expect(Object.keys(m.matriz[g].sistemas).length).toBeGreaterThan(0);
+    expect(m.matriz.BOR.sistemas.Pneu["Pneu dianteiro"][0]).toEqual(["Estourado", "Informar posição", "70.02"]);
+    expect(rotuloComplemento("Informar posição")).toBe("Posição");
+    expect(complementoObrigatorio("Livre texto")).toBe(false);
+    const tipos = ["Socorro mecânico", "Socorro elétrico", "Pneu/borracharia", "Guincho", "Outros"].map((nome, i) => ({ id: `to-${i + 1}`, nome, ativo: true }));
+    expect(ocorrenciaDoGrupo("MEC", tipos)).toBe("to-1");
+    expect(ocorrenciaDoGrupo("ELE", tipos)).toBe("to-2");
+    expect(ocorrenciaDoGrupo("BOR", tipos)).toBe("to-3");
+    expect(ocorrenciaDoGrupo("FUN", tipos)).toBe("to-5");
+    expect(textoDefeito({ grupo_defeito: "BOR", item_defeito: "Pneu dianteiro", falha_defeito: "Estourado", complemento_defeito: "LE" })).toBe("BOR › Pneu dianteiro › Estourado (LE)");
+  });
   it("as 14 filiais fixas da Print, sem repetir", () => {
     expect(FILIAIS_PRINT).toHaveLength(14);
     expect(new Set(FILIAIS_PRINT.map((f) => f.nome)).size).toBe(14);

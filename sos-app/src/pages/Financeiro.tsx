@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ListaAnexos } from "../components/Anexos";
 import { ModalDecisao } from "../components/Pagamentos";
 import { Vazio } from "../components/ui";
-import { VehicleIcon } from "../components/VehicleIcon";
+import { FiguraVeiculo } from "../components/VehicleIcon";
 import { NOME_PIX, NOME_STATUS_PAGAMENTO, type AcaoPagamento } from "../domain/financeiro";
 import { podeDecidirPagamento, podeVerPagamento } from "../domain/permissoes";
 import { formatarPlaca, nomeEtapa } from "../domain/regras";
@@ -62,7 +62,7 @@ export function Financeiro() {
               <article key={p.id} className={`pg-card st-${p.status}`} data-pagamento={p.numero}>
                 <div className="pg-veiculo">
                   <span className="cv-placa">{formatarPlaca(p.placa)}</span>
-                  <VehicleIcon desenho={tipo?.desenho} largura={84} titulo={tipo?.nome} />
+                  <FiguraVeiculo desenho={tipo?.desenho} largura={96} titulo={tipo?.nome} />
                   <dl>
                     <dt>O.S.</dt><dd>{c ? <a href={`#/chamados/${c.id}`}>#{c.numero}</a> : "—"}</dd>
                     <dt>Tipo</dt><dd>{tipo?.nome ?? "—"}</dd>

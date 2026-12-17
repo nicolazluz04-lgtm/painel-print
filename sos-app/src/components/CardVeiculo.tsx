@@ -4,10 +4,11 @@
 import { NOME_CARGA } from "../domain/tipos";
 import { formatarDuracao } from "../domain/alertas";
 import { nomeEtapa } from "../domain/regras";
-import { km } from "../lib/formato";
 import type { ChamadoVisao } from "../lib/visao";
 import { PillAlerta } from "./ui";
-import { VehicleIcon } from "./VehicleIcon";
+import { textoDefeito } from "../domain/defeitos";
+import { FiguraVeiculo } from "./VehicleIcon";
+import { dataHoraCurta, km } from "../lib/formato";
 import { faseDoCard, FASES_CARD, formatarPlaca } from "../domain/regras";
 import { podeAtualizarChamado, podeSolicitarPagamento } from "../domain/permissoes";
 import { ModalSolicitarPagamento } from "./Pagamentos";
@@ -31,31 +32,40 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
   const qtdReportes = dados.reportes.filter((r) => r.placa === c.placa).length;
   return (
     <>
-    <div role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoAbrir(c.id); } }} className={`card-veiculo nivel-${mon.nivel}${parado ? " parado" : ""}`} style={{ "--cor-atendente": v.cor } as React.CSSProperties}
+    <div role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoAbrir(c.id); } }} className={`card-veiculo nivel-${mon.nivel}${parado ? " parado" : ""}${c.carga === "carregado" ? " carregado" : ""}`} style={{ "--cor-atendente": v.cor } as React.CSSProperties}
       onClick={() => aoAbrir(c.id)} aria-label={`Chamado ${c.numero}, placa ${c.placa}, ${mon.nivel}`} data-placa={c.placa}>
       <div className="cv-topo">
-        <span className="cv-placa">{formatarPlaca(c.placa)}</span>
+        <span className="cv-os">OS #{c.numero}</span>
         <PillAlerta nivel={mon.nivel} minutos={mon.minutosSemAtualizacao} espera={mon.emEsperaJustificada} />
       </div>
-      <div className="cv-meio">
-        <span className="cv-desenho" title={v.tipoVeiculo?.nome}><VehicleIcon desenho={v.tipoVeiculo?.desenho} largura={58} titulo={v.tipoVeiculo?.nome} /></span>
-        <dl className="cv-dados">
-          <div><dt>OS</dt><dd>#{c.numero}</dd></div>
-          <div><dt>Filial</dt><dd title={v.filial?.nome}>{v.filial?.nome || "—"}</dd></div>
-          <div><dt>KM</dt><dd>{km(c.km)}</dd></div>
-          <div><dt>Carga</dt><dd>{c.carga ? <span className={`tag-carga ${c.carga}`}>{NOME_CARGA[c.carga]}</span> : "—"}</dd></div>
-        </dl>
+      <div className="cv-palco">
+        <span className="cv-desenho"><FiguraVeiculo desenho={v.tipoVeiculo?.desenho} largura={104} titulo={v.tipoVeiculo?.nome} /></span>
+        <div className="cv-placa-bloco">
+          <span className="cv-rot">Placa</span>
+          <span className="cv-placa">{formatarPlaca(c.placa)}</span>
+          {c.carga ? <span className={`tag-carga ${c.carga}`}>{c.carga === "carregado" ? "⚠ " : ""}{NOME_CARGA[c.carga]}</span> : <span className="tag-carga sem">carga?</span>}
+          <span className="cv-modelo" title={c.modelo}>{[c.modelo, c.marca].filter(Boolean).join(" | ") || v.tipoVeiculo?.nome || "—"}</span>
+        </div>
+      </div>
+      <div className="cv-relogio">
+        <span className="cv-rot">{mon.nivel === "liberado" ? "Situação" : mon.emEsperaJustificada ? "Em espera justificada" : "Sem atualização"}</span>
+        <span className="cv-tempo" title="Tempo desde a última atualização operacional válida">
+          {mon.nivel === "liberado" ? "✓ Liberado" : formatarDuracao(mon.minutosSemAtualizacao)}
+        </span>
       </div>
       <dl className="cv-linhas">
-        <div><dt>Motorista</dt><dd title={c.motorista_nome}>{c.motorista_nome || "—"}</dd></div>
+        <div><dt>Tipo</dt><dd title={v.ocorrencia?.nome}>{v.ocorrencia?.nome || "—"}</dd></div>
+        {c.falha_defeito && <div><dt>Defeito</dt><dd title={textoDefeito(c)}>{textoDefeito(c)}</dd></div>}
+        <div><dt>Filial</dt><dd title={v.filial?.nome}>{v.filial?.nome || "—"}</dd></div>
+        <div><dt>Abertura</dt><dd>{dataHoraCurta(c.aberto_em)} <span className="cv-total" title="Tempo total do chamado">· ⏱ {formatarDuracao(mon.minutosTotal)}</span></dd></div>
+        <div><dt>KM</dt><dd>{km(c.km)}</dd></div>
         <div><dt>Atendente</dt><dd className="cv-atendente"><span className="bolinha" style={{ background: v.cor }} />{v.atendente?.nome ?? "Sem responsável"}</dd></div>
         <div><dt>Andamento</dt><dd title={nomeEtapa(c.etapa)}>{nomeEtapa(c.etapa)}</dd></div>
       </dl>
-      <div className="cv-tempos">
-        <span title="Tempo total do chamado">⏱ {formatarDuracao(mon.minutosTotal)}</span>
-        <span className="cv-sem-atual" title="Tempo desde a última atualização operacional válida">
-          {mon.nivel === "liberado" ? "✓ liberado" : mon.emEsperaJustificada ? "⏸ espera justificada" : `↻ ${formatarDuracao(mon.minutosSemAtualizacao)} sem atualização`}
-        </span>
+      {c.descricao && <p className="cv-descricao" title={c.descricao}>{c.descricao}</p>}
+      <div className="cv-contato">
+        <span title="Motorista">👤 {c.motorista_nome || "—"}</span>
+        <span title="Telefone do motorista">☎ {c.motorista_telefone || "—"}</span>
       </div>
       <div className="cv-fases" role="group" aria-label="Status do chamado">
         {FASES_CARD.map((x, i) => {

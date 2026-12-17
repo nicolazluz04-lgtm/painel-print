@@ -130,47 +130,65 @@ await p.locator(".painel-mapa").getByRole("button", { name: /Abrir atendimento c
 await p.locator(".linha-tempo").waitFor();
 ok("painel do mapa abre o atendimento completo");
 
-// abertura de O.S. em janela: placa → Sascar (na demonstração, o cadastro fictício), carregado/vazio, 14 filiais fixas
+// abertura de O.S. no formato do painel antigo: carregado/vazio no topo, placa → Sascar (modelo, marca, KM travado),
+// Matriz de Defeitos, filial automática entre as 14 fixas
 await p.getByRole("button", { name: "+ Abrir O.S." }).click();
-const janela = p.locator(".modal", { hasText: "Abrir O.S." });
+const janela = p.getByRole("dialog", { name: "Nova Ordem de Serviço" });
 await janela.waitFor();
+assert.match(await janela.innerText(), /(Bom dia|Boa tarde|Boa noite), Ana\./);
 assert.equal(await janela.locator(".os-filial").count(), 14, "14 filiais fixas");
 assert.match(await janela.locator(".os-filiais").innerText(), /Belém[\s\S]*Vitória da Conquista/);
+const criar = p.getByRole("button", { name: "Criar O.S.", exact: true });
+assert.ok(await criar.isDisabled(), "sem carga não cria");
+assert.match(await p.locator(".os-falta-carga").innerText(), /CARREGADO ou VAZIO/);
 const placaDemo = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v3")).veiculos[30].placa);
+await janela.getByLabel("Placa *").fill(placaDemo.slice(0, 4));
+assert.ok(await janela.locator(".os-sugestoes li").count() > 0, "lista das placas da frota");
 await janela.getByLabel("Placa *").fill(placaDemo);
 await janela.locator(".os-sascar.ok").waitFor();
 assert.match(await janela.locator(".os-sascar").innerText(), /Demonstração/);
-assert.ok((await janela.getByLabel("Modelo").inputValue()).length > 2, "modelo preenchido pela consulta");
+assert.ok((await janela.getByLabel("Modelo").inputValue()).length > 1, "modelo preenchido pela consulta");
 assert.ok(Number(await janela.getByLabel("Quilometragem").inputValue()) > 0, "KM preenchido pela consulta");
+assert.ok(await janela.getByLabel("Quilometragem").evaluate((e) => e.readOnly), "KM travado quando vem do odômetro");
+assert.equal(await janela.locator('.os-filial[aria-checked="true"]').count(), 1, "filial vem do cadastro do veículo");
 await foto(p, "04a-abrir-os-sascar");
 await janela.getByLabel("Placa *").fill("TST1A23");
 await janela.locator(".os-sascar.ok", { hasText: "não encontrada" }).waitFor();
 assert.equal(await janela.getByLabel("Modelo").inputValue(), "", "placa nova limpa o modelo anterior");
-await janela.getByLabel("Modelo").fill("Volvo FH 540");
+assert.ok(!(await janela.getByLabel("Quilometragem").evaluate((e) => e.readOnly)), "sem leitura da Sascar o KM é digitado");
+await janela.getByLabel("Modelo").fill("FH 540");
+await janela.getByLabel("Marca").fill("Volvo");
 await janela.getByLabel("Quilometragem").fill("512345");
-await p.getByRole("button", { name: "Abrir O.S.", exact: true }).click();
-assert.match(await janela.locator(".erro-texto").innerText(), /carregado ou vazio/);
 await janela.getByRole("radio", { name: "Carregado" }).click();
-assert.equal(await janela.locator('.os-filial[aria-checked="true"]').count(), 1, "filial vem do cadastro do veículo");
 await janela.getByRole("radio", { name: /Recife/ }).click();
-await janela.getByLabel("Tipo de veículo").selectOption({ label: "Cavalo mecânico" });
-await janela.getByLabel("Tipo de ocorrência *").selectOption({ label: "Pneu/borracharia" });
 await janela.getByLabel("Descrição do problema *").fill("Pneu traseiro estourado (teste automático)");
+await criar.click();
+assert.match(await janela.locator(".erro-texto").innerText(), /Matriz de Defeitos/);
+await janela.getByLabel("Grupo *").selectOption("BOR");
+assert.equal(await janela.getByLabel("Tipo de ocorrência *").evaluate((e) => e.selectedOptions[0].textContent), "Pneu/borracharia", "ocorrência automática pelo grupo");
+await janela.getByLabel("Item *").selectOption("Pneu dianteiro");
+await janela.getByLabel("Falha *").selectOption("Estourado");
+await criar.click();
+assert.match(await janela.locator(".erro-texto").innerText(), /complemento/);
+await janela.getByLabel("Posição *").fill("1º eixo lado esquerdo");
+assert.match(await janela.innerText(), /Código do defeito: 70\.02/);
+await janela.getByLabel("Tipo de veículo").selectOption({ label: "Cavalo mecânico" });
 await janela.getByLabel("Motorista", { exact: true }).fill("Motorista Teste");
+await janela.getByText("Mais detalhes · local, GPS e fotos").click();
 await janela.getByRole("button", { name: /Usar a localização/ }).click();
 await p.waitForFunction(() => document.querySelector('input[placeholder="-23.5505"]')?.value);
 await janela.locator('input[type=file]').setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a", "hex") });
 await foto(p, "04-novo-chamado");
-await p.getByRole("button", { name: "Abrir O.S.", exact: true }).click();
-await p.locator(".detalhe-topo").waitFor();
+await criar.click();
+await p.locator(".detalhe-topo h1", { hasText: "TST-1A23" }).waitFor();
 const titulo = await p.locator(".detalhe-topo h1").innerText();
 assert.match(titulo, /TST-1A23/);
 assert.match(titulo, /#1023/);
 assert.match(await p.locator(".linha-tempo").innerText(), /Chamado aberto/);
 const dadosOS = await p.locator(".bloco", { hasText: "Dados do chamado" }).innerText();
-assert.match(dadosOS, /Volvo FH 540/); assert.match(dadosOS, /Carregado/); assert.match(dadosOS, /512\.345 km/); assert.match(dadosOS, /Recife/);
+assert.match(dadosOS, /FH 540 \| Volvo/); assert.match(dadosOS, /BOR › Pneu dianteiro › Estourado \(1º eixo lado esquerdo\) · código 70\.02/); assert.match(dadosOS, /Carregado/i); assert.match(dadosOS, /512\.345 km/); assert.match(dadosOS, /Recife/);
 assert.match(await p.locator(".bloco", { hasText: "Fotos e documentos" }).innerText(), /foto\.png/);
-ok("abertura de O.S. em janela: consulta da placa (modelo e KM), carregado/vazio obrigatório, 14 filiais fixas, #1023 com localização e anexo");
+ok("Nova Ordem de Serviço (formato do painel antigo): carregado/vazio, placa → Sascar (modelo, marca, KM travado), Matriz de Defeitos, 14 filiais, #1023 com localização e anexo");
 
 // atribuir responsável → contorno muda de cor
 const cor0 = await p.locator(".detalhe-topo").evaluate((e) => getComputedStyle(e).borderTopColor);
@@ -440,7 +458,7 @@ ok("equipe: vê só os seus + sem responsável, sem cadastros/config, assume cha
 const f = await novaPagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await f.goto(URL);
 await entrar(f, "filial-sp");
-const cidades = await f.locator(".card-veiculo .cv-dados > div").evaluateAll((els) => els.filter((d) => d.querySelector("dt")?.textContent === "Filial").map((d) => d.querySelector("dd").textContent));
+const cidades = await f.locator(".card-veiculo .cv-linhas > div").evaluateAll((els) => els.filter((d) => d.querySelector("dt")?.textContent === "Filial").map((d) => d.querySelector("dd").textContent));
 assert.ok(cidades.length && cidades.every((c) => c === "São Paulo"), "filial vê só a sua: " + cidades.join(","));
 await foto(f, "11-celular-dashboard");
 await f.locator(".card-veiculo").first().click();

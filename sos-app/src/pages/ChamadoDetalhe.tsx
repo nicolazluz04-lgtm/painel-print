@@ -5,7 +5,8 @@ import { ModalReporteRapido } from "../components/ModalReporteRapido";
 import { ModalSolicitarPagamento } from "../components/Pagamentos";
 import { NOME_STATUS_PAGAMENTO } from "../domain/financeiro";
 import { Bolinha, Campo, Modal, PillAlerta, SeloDemo, Vazio } from "../components/ui";
-import { VehicleIcon } from "../components/VehicleIcon";
+import { textoDefeito } from "../domain/defeitos";
+import { FiguraVeiculo } from "../components/VehicleIcon";
 import { formatarDuracao } from "../domain/alertas";
 import { podeAtribuir, podeAtualizarChamado, podeLancarCusto, podeSolicitarPagamento, podeVerChamado } from "../domain/permissoes";
 import { formatarPlaca, nomeEtapa, NOME_SITUACAO, ordemEtapa } from "../domain/regras";
@@ -52,7 +53,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
       <a href="#/chamados" className="voltar" onClick={(e) => { if (history.length > 1) { e.preventDefault(); history.back(); } }}>← Voltar</a>
       <header className="detalhe-topo">
         <div className="dt-id">
-          <VehicleIcon desenho={v.tipoVeiculo?.desenho} largura={84} titulo={v.tipoVeiculo?.nome} />
+          <FiguraVeiculo desenho={v.tipoVeiculo?.desenho} largura={110} titulo={v.tipoVeiculo?.nome} />
           <div>
             <h1><span className="cv-placa">{formatarPlaca(c.placa)}</span> <small>OS #{c.numero}</small> {c.demo && <SeloDemo texto="Chamado fictício" />}</h1>
             <p className="sub">{v.ocorrencia?.nome} · {v.filial?.nome} · aberto em {dataHora(c.aberto_em)}</p>
@@ -124,8 +125,9 @@ export function ChamadoDetalhe({ id }: { id: string }) {
             <dl className="dados-lista">
               <dt>Placa</dt><dd className="mono">{formatarPlaca(c.placa)}</dd>
               <dt>Tipo de veículo</dt><dd>{v.tipoVeiculo?.nome ?? "—"}</dd>
-              <dt>Modelo</dt><dd>{c.modelo || "—"}</dd>
+              <dt>Modelo</dt><dd>{[c.modelo, c.marca].filter(Boolean).join(" | ") || "—"}</dd>
               <dt>Quilometragem</dt><dd>{km(c.km)}</dd>
+              {c.falha_defeito && <><dt>Defeito</dt><dd>{textoDefeito(c)}{c.cod_defeito && <> · código <strong>{c.cod_defeito}</strong></>}{c.origem_os && <> · origem {c.origem_os}</>}</dd></>}
               <dt>Carga</dt><dd>{c.carga ? <span className={`tag-carga ${c.carga}`}>{NOME_CARGA[c.carga]}</span> : "—"}</dd>
               <dt>Filial</dt><dd>{v.filial?.nome ?? "—"}</dd>
               <dt>Motorista</dt><dd>{c.motorista_nome || "—"} {c.motorista_telefone && <a href={`tel:${c.motorista_telefone.replace(/\D/g, "")}`}>{c.motorista_telefone}</a>}</dd>

@@ -32,3 +32,16 @@ select pg_temp.entrar('sup@t.com'); set role authenticated;
 select pg_temp.falha($$select * from sos_sascar_frota$$, 'permission denied');
 reset role;
 select 'TESTES DA ABERTURA DE O.S. PASSARAM';
+
+-- 106: marca e Matriz de Defeitos
+select pg_temp.entrar('carlos@t.com'); set role authenticated;
+insert into sos_chamados (id, placa, filial_id, descricao, carga, modelo, marca, origem_os, grupo_defeito, sistema_defeito, item_defeito, falha_defeito, complemento_defeito, cod_defeito)
+  values ('a4','RTY1U24','fi-recife','Pneu','vazio','FH 540','Volvo','SOS','BOR','Pneu','Pneu dianteiro','Estourado','1º eixo LE','70.02');
+select pg_temp.falha($$insert into sos_chamados (id, placa, filial_id, descricao, carga, grupo_defeito) values ('a5','RTY1U25','fi-recife','x','vazio','XYZ')$$, 'sos_chamados_grupo_defeito_valido');
+select pg_temp.falha($$insert into sos_chamados (id, placa, filial_id, descricao, carga, falha_defeito) values ('a6','RTY1U26','fi-recife','x','vazio','Estourado')$$, 'sos_chamados_defeito_completo');
+reset role;
+do $$ begin
+  assert (select cod_defeito from sos_chamados where id = 'a4') = '70.02', 'código do defeito gravado';
+  assert (select marca from sos_chamados where id = 'a4') = 'Volvo', 'marca gravada';
+end $$;
+select 'TESTES DA MATRIZ DE DEFEITOS PASSARAM';

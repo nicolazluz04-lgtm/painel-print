@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatarDuracao, NIVEIS, type NivelAlerta } from "../domain/alertas";
 import { tamanhoArquivo } from "../lib/formato";
 
-export function Modal({ titulo, aoFechar, children, largura = 640, rodape }: { titulo: ReactNode; aoFechar: () => void; children: ReactNode; largura?: number; rodape?: ReactNode }) {
+export function Modal({ titulo, aoFechar, children, largura = 640, rodape, nome }: { titulo: ReactNode; aoFechar: () => void; children: ReactNode; largura?: number; rodape?: ReactNode; nome?: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && aoFechar();
     window.addEventListener("keydown", k);
@@ -10,7 +10,7 @@ export function Modal({ titulo, aoFechar, children, largura = 640, rodape }: { t
   }, [aoFechar]);
   return (
     <div className="modal-fundo" onMouseDown={(e) => e.target === e.currentTarget && aoFechar()}>
-      <div className="modal" style={{ maxWidth: largura }} role="dialog" aria-modal="true" aria-label={typeof titulo === "string" ? titulo : undefined}>
+      <div className="modal" style={{ maxWidth: largura }} role="dialog" aria-modal="true" aria-label={nome ?? (typeof titulo === "string" ? titulo : undefined)}>
         <header className="modal-topo"><h2>{titulo}</h2><button className="btn-icone" onClick={aoFechar} aria-label="Fechar">✕</button></header>
         <div className="modal-corpo">{children}</div>
         {rodape && <footer className="modal-rodape">{rodape}</footer>}

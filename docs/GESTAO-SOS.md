@@ -6,7 +6,7 @@ preparo para WhatsApp e GPS. É **independente do painel antigo** (Control Tower
 
 - Endereço (depois de publicado): `https://painel-print.vercel.app/sos/`
 - Código: `sos-app/` (React + TypeScript + Vite) → gera `sos/` (site publicado)
-- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql` e `105_sos_abertura_os.sql`
+- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql` e `106_sos_defeito_os.sql`
 - Funções: `supabase/functions/sos-usuarios`, `sos-whatsapp`, `sos-gps` (+ `_sos/http.ts`)
 
 ## Arquitetura e decisões
@@ -53,6 +53,16 @@ A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS 
 - Na demonstração, os usuários de exemplo (`ana`, `carlos`, `marcos`, `bianca`, `filial-cps`…) entram com a senha inicial `sos12345`; senhas trocadas ficam só naquele navegador.
 
 ## Abertura de O.S.
+
+A janela "Nova Ordem de Serviço" segue o formato do painel antigo (Control Tower SOS):
+- **Carregado / Vazio** em destaque no topo. Sem essa escolha, o botão "Criar O.S." fica desligado.
+- **Placa (SASCAR):** mostra a lista das placas da frota. O **KM atual** fica **travado** quando vem do odômetro; sem leitura, pode ser digitado.
+- **Matriz de Defeitos** (`src/domain/matriz-defeitos.json`, a mesma do painel antigo): Origem → Grupo → Sistema → Item → Falha → complemento, com o código. O tipo de ocorrência é preenchido pelo grupo, e a pessoa pode trocar.
+- **Modelo e Marca** (automáticos) e **Filial** (automática pelo cadastro da placa, entre as 14 fixas).
+- Local, GPS e fotos ficam em "Mais detalhes".
+- Migração `106_sos_defeito_os.sql`: colunas `marca`, `origem_os`, `grupo_defeito`, `sistema_defeito`, `item_defeito`, `falha_defeito`, `complemento_defeito` e `cod_defeito`.
+
+Os cards também seguem o painel antigo: OS e selo no topo, o desenho do veículo ao lado da placa e da carga, e o tempo sem atualização em destaque. As cores são as do painel antigo, nos temas dia e noite. O contorno continua com a cor do atendente.
 
 - O botão **+ Abrir O.S.** (barra do topo) abre uma janela, sem sair da tela atual.
 - **Filiais fixas:** as 14 filiais da Print (Belém, Brasília, Campo Grande, Curitiba, Distrito Federal, Feira de Santana, Manaus, Porto Velho, Recife, Salvador, São Paulo, Serra ES, Uberaba, Vitória da Conquista) aparecem como botões. A lista fica em `sos-app/src/domain/filiais.ts`, e a migração 105 as cria no banco. Um usuário de filial só pode escolher a própria.
@@ -147,7 +157,7 @@ Para enviar de verdade:
 
 ## Colocar no ar com dados reais
 
-1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql` e `105_sos_abertura_os.sql` no projeto Supabase.
+1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql` e `106_sos_defeito_os.sql` no projeto Supabase.
 2. Criar o primeiro supervisor: linha em `sos_usuarios` com `login` e `perfil = 'supervisor'` e, no Auth, a conta `<login>@usuarios.gestao-sos.local` com a senha dele (depois disso, ele mesmo cria as senhas dos outros na tela).
 3. `supabase functions deploy sos-usuarios` (para o supervisor criar os acessos pela tela de Usuários) e `supabase functions deploy sos-sascar-veiculo` (consulta da placa). Os segredos `sascar_user` e `sascar_password` precisam existir no Vault.
 4. Preencher `sos-app/public/config.js` com a URL e a chave **publishable** do projeto e gerar o site (`npm run build`).

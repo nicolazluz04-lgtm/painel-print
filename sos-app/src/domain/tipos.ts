@@ -71,6 +71,8 @@ export interface Chamado {
   tipo_veiculo_id: string | null;
   /** Modelo do veículo (vem da Sascar ao digitar a placa, ou digitado). */
   modelo: string;
+  /** Marca do veículo (Sascar ou digitada). */
+  marca?: string;
   km: number | null;
   /** Situação da carga na abertura: carregado ou vazio. */
   carga: Carga | null;
@@ -78,6 +80,14 @@ export interface Chamado {
   lat: number | null;
   lng: number | null;
   tipo_ocorrencia_id: string | null;
+  /** Matriz de Defeitos (igual ao painel antigo): origem da O.S., grupo, sistema, item, falha, complemento e código. */
+  origem_os?: string;
+  grupo_defeito?: string;
+  sistema_defeito?: string;
+  item_defeito?: string;
+  falha_defeito?: string;
+  complemento_defeito?: string;
+  cod_defeito?: string;
   descricao: string;
   aberto_em: string;
   aberto_por: string | null;

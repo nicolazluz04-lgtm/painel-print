@@ -945,3 +945,34 @@ input[readonly] { background: var(--superficie-2); color: var(--texto-2); cursor
 [data-tema="escuro"] .os-falta-carga { color: #ff9b96; }
 @media (max-width: 640px) { .os-grade-2 { grid-template-columns: minmax(0, 1fr); } }
 [data-tema="escuro"] .card-veiculo.nivel-critico { background: var(--superficie); }
+
+/* Passo "Pagamento" no card e janela Faturado/PIX */
+.cv-fases { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cv-fase.cv-fase-pag.proxima:not(:disabled) { border-color: #B8860B; color: #8a6500; background: rgba(245,179,1,.10); }
+.cv-fase.cv-fase-pag.atual { background: #B8860B; border-color: #B8860B; color: #fff; }
+[data-tema="escuro"] .cv-fase.cv-fase-pag.proxima:not(:disabled) { color: #f5c518; border-color: #8a6500; }
+[data-tema="escuro"] .cv-fase.cv-fase-pag.atual { background: #f5c518; border-color: #f5c518; color: #1a1400; }
+.pg-escolha { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.pg-escolha button { display: grid; gap: 2px; text-align: left; padding: 12px 14px; border-radius: 10px; border: 2px solid var(--borda-forte); background: var(--superficie-2); cursor: pointer; color: var(--texto); }
+.pg-escolha button strong { font-size: 16px; letter-spacing: .04em; text-transform: uppercase; }
+.pg-escolha button small { color: var(--texto-3); }
+.pg-escolha button.ativo { border-color: var(--print-verde); background: rgba(37,214,71,.10); box-shadow: inset 0 0 0 1px var(--print-verde); }
+.pg-prazos { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pg-prazos button { border: 1px solid var(--borda-forte); background: var(--superficie); border-radius: 999px; padding: 2px 9px; font-size: 12px; cursor: pointer; color: var(--texto-2); }
+.pg-prazos button.ativo { background: var(--print-verde); border-color: var(--print-verde); color: #fff; }
+.pg-mais summary { cursor: pointer; font-weight: 600; color: var(--texto-2); }
+.pg-doc { border: 1px dashed var(--borda-forte); border-radius: 10px; padding: 8px 10px; }
+.pg-doc.ok { border-style: solid; border-color: var(--print-verde); background: rgba(37,214,71,.06); }
+.pg-falta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.pg-falta span { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: rgba(229,57,53,.12); color: #b71c1c; }
+.pg-falta span.ok { background: rgba(37,214,71,.14); color: #146E1F; }
+[data-tema="escuro"] .pg-falta span { color: #ff9b96; } [data-tema="escuro"] .pg-falta span.ok { color: #7cf09a; }
+@media (max-width: 560px) { .pg-escolha { grid-template-columns: 1fr; } }
+
+/* Passo Pagamento sem quebrar a palavra; botão do financeiro em duas linhas */
+.cv-fases { grid-template-columns: minmax(0,.95fr) minmax(0,1.05fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr); }
+.cv-fase { overflow-wrap: normal; word-break: normal; hyphens: none; }
+.cv-fase.cv-fase-pag { letter-spacing: -.03em; }
+.btn-pagar { white-space: normal; display: grid; justify-items: center; line-height: 1.15; padding: 6px 14px; max-width: 100%; }
+.btn-pagar small { font-size: 11px; font-weight: 600; opacity: .8; }
+.pg-acoes { min-width: 0; }

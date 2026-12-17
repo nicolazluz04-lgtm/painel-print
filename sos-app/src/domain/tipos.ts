@@ -156,6 +156,8 @@ export interface Pagamento {
   pix_tipo: TipoPix | null;
   pix_chave: string;
   vencimento: string | null;
+  /** Faturado: prazo em dias (o vencimento é a data da solicitação + dias). */
+  dias_faturado?: number | null;
   nota_fiscal: string;
   pedido_compra: string;
   observacao: string;
@@ -175,6 +177,8 @@ export interface Anexo {
   reporte_id: string | null;
   /** Nota fiscal, boleto ou comprovante de uma solicitação de pagamento. */
   pagamento_id?: string | null;
+  /** Documento da confirmação do pagamento: comprovante ou nota fiscal (exigidos para dar o pagamento como feito). */
+  documento?: "comprovante" | "nota_fiscal" | "";
   nome: string;
   mime: string;
   tamanho: number;

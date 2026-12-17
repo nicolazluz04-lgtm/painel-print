@@ -46,9 +46,9 @@ export function podeLancarCusto(u: Usuario, c: Pick<Chamado, "atendente_id">) { 
 export function podeEditarCadastros(u: Usuario) { return u.perfil === "supervisor"; }
 export function podeConfigurar(u: Usuario) { return u.perfil === "supervisor"; }
 
-/** Solicitar pagamento: quem atende o chamado (ou o supervisor), depois que o veículo foi liberado. */
+/** Solicitar pagamento: quem atende o chamado (ou o supervisor), no passo "Pagamento" do card (antes de liberar) ou depois. */
 export function podeSolicitarPagamento(u: Usuario, c: Pick<Chamado, "atendente_id" | "etapa">) {
-  return podeAtualizarChamado(u, c) && (c.etapa === "liberado" || c.etapa === "encerrado");
+  return podeAtualizarChamado(u, c) && c.etapa !== "cancelado";
 }
 /** Aprovar, recusar e marcar como pago: supervisor e analista financeiro. */
 export function podeDecidirPagamento(u: Usuario) { return u.perfil === "supervisor" || u.perfil === "financeiro"; }

@@ -5,7 +5,7 @@ import { ListaAnexos } from "../components/Anexos";
 import { ModalDecisao } from "../components/Pagamentos";
 import { Vazio } from "../components/ui";
 import { FiguraVeiculo } from "../components/VehicleIcon";
-import { NOME_PIX, NOME_STATUS_PAGAMENTO, type AcaoPagamento } from "../domain/financeiro";
+import { DOCUMENTOS_PAGAMENTO, NOME_PIX, NOME_STATUS_PAGAMENTO, type AcaoPagamento } from "../domain/financeiro";
 import { podeDecidirPagamento, podeVerPagamento } from "../domain/permissoes";
 import { formatarPlaca, nomeEtapa } from "../domain/regras";
 import type { Pagamento, StatusPagamento } from "../domain/tipos";
@@ -13,8 +13,10 @@ import { useSOS } from "../data/store";
 import { data, dataHora, km, moeda } from "../lib/formato";
 
 const ABAS: { id: StatusPagamento | ""; nome: string }[] = [
-  { id: "pendente", nome: "Aguardando aprovação" }, { id: "aprovado", nome: "Aprovados · a pagar" }, { id: "pago", nome: "Pagos" }, { id: "recusado", nome: "Recusados" }, { id: "", nome: "Todos" },
+  { id: "pendente", nome: "Pendentes" }, { id: "pago", nome: "Pagos" }, { id: "recusado", nome: "Recusados" }, { id: "", nome: "Todos" },
 ];
+// "aprovado" (fluxo antigo) conta como pendente: ainda falta confirmar com comprovante e nota fiscal
+const naAba = (st: StatusPagamento, aba: StatusPagamento | "") => !aba || st === aba || (aba === "pendente" && st === "aprovado");
 
 export function Financeiro() {
   const { dados, eu, avisar } = useSOS();
@@ -24,9 +26,9 @@ export function Financeiro() {
   const decide = podeDecidirPagamento(eu);
 
   const visiveis = useMemo(() => dados.pagamentos.filter((p) => podeVerPagamento(eu, dados.chamados.find((c) => c.id === p.chamado_id))), [dados, eu]);
-  const soma = (st: StatusPagamento) => { const l = visiveis.filter((p) => p.status === st); return { n: l.length, total: l.reduce((s, p) => s + p.valor, 0) }; };
+  const soma = (st: StatusPagamento) => { const l = visiveis.filter((p) => naAba(p.status, st)); return { n: l.length, total: l.reduce((s, p) => s + p.valor, 0), semValor: l.filter((p) => !(p.valor > 0)).length }; };
   const termo = busca.trim().toUpperCase();
-  const lista = visiveis.filter((p) => (!aba || p.status === aba) && (!termo || p.placa.includes(termo.replace(/[^A-Z0-9]/g, "")) || p.prestador_nome.toUpperCase().includes(termo) || String(p.numero) === termo || p.pedido_compra.toUpperCase().includes(termo)))
+  const lista = visiveis.filter((p) => naAba(p.status, aba) && (!termo || p.placa.includes(termo.replace(/[^A-Z0-9]/g, "")) || p.prestador_nome.toUpperCase().includes(termo) || String(p.numero) === termo || p.pedido_compra.toUpperCase().includes(termo)))
     .sort((a, b) => (a.status === "pendente" || a.status === "aprovado" ? a.criado_em.localeCompare(b.criado_em) : b.criado_em.localeCompare(a.criado_em)));
 
   const copiar = async (t: string) => { try { await navigator.clipboard.writeText(t); avisar("ok", "Chave PIX copiada."); } catch { avisar("erro", "Não foi possível copiar."); } };
@@ -34,12 +36,12 @@ export function Financeiro() {
   return (
     <div className="pagina financeiro">
       <div className="pagina-topo"><h1>Financeiro <small>· pagamentos a prestadores</small></h1>
-        <span className="sub">{decide ? "As solicitações chegam aqui quando o time libera o veículo e pede o pagamento." : "Acompanhe as solicitações dos seus atendimentos."}</span></div>
+        <span className="sub">{decide ? "Chegam aqui quando o time clica em Pagamento no card. Para confirmar, anexe o comprovante de pagamento e a nota fiscal; sem os dois, fica pendente." : "Acompanhe as solicitações dos seus atendimentos."}</span></div>
 
       <section className="kpis kpis-fin" aria-label="Resumo financeiro">
-        {(["pendente", "aprovado", "pago", "recusado"] as const).map((st) => { const x = soma(st); return (
+        {(["pendente", "pago", "recusado"] as const).map((st) => { const x = soma(st); return (
           <button key={st} className={`kpi fin-${st}${aba === st ? " ativo" : ""}`} onClick={() => setAba(st)}>
-            <span className="kpi-valor">{x.n}</span><span className="kpi-rotulo">{NOME_STATUS_PAGAMENTO[st]}</span><span className="kpi-extra">{moeda(x.total)}</span>
+            <span className="kpi-valor">{x.n}</span><span className="kpi-rotulo">{NOME_STATUS_PAGAMENTO[st]}</span><span className="kpi-extra">{moeda(x.total)}{st === "pendente" && x.semValor ? ` + ${x.semValor} com valor na NF` : ""}</span>
           </button>); })}
       </section>
 
@@ -76,12 +78,12 @@ export function Financeiro() {
                 </div>
                 <div className="pg-prestador">
                   <div className="pg-cab"><strong>Pagamento #{p.numero}</strong><span className={`pg-status st-${p.status}`}>{NOME_STATUS_PAGAMENTO[p.status]}</span>{p.demo && <span className="mini-demo">EXEMPLO</span>}</div>
-                  <div className="pg-valor">{moeda(p.valor)}</div>
+                  <div className="pg-valor">{p.valor > 0 ? moeda(p.valor) : <span className="sub">valor com a nota fiscal</span>}</div>
                   <dl>
                     <dt>Prestador</dt><dd><strong>{p.prestador_nome}</strong>{p.prestador_documento && <> · {p.prestador_documento}</>}{p.prestador_telefone && <> · {p.prestador_telefone}</>}</dd>
                     <dt>Serviço</dt><dd>{p.servico}</dd>
                     <dt>Categoria</dt><dd>{dados.categorias_despesa.find((k) => k.id === p.categoria_id)?.nome ?? "—"}</dd>
-                    <dt>Forma</dt><dd>{p.faturado ? <span className="pg-forma-tag fat">Faturado</span> : <span className="pg-forma-tag pix">Não faturado · PIX</span>}</dd>
+                    <dt>Forma</dt><dd>{p.faturado ? <span className="pg-forma-tag fat">Faturado{p.dias_faturado ? ` · ${p.dias_faturado} dias` : ""}</span> : <span className="pg-forma-tag pix">PIX</span>}</dd>
                     {!p.faturado && <><dt>PIX</dt><dd className="pg-pix">{p.pix_tipo ? NOME_PIX[p.pix_tipo] : ""}: <span className="mono">{p.pix_chave}</span> <button className="btn-link" onClick={() => copiar(p.pix_chave)}>Copiar</button></dd></>}
                     {p.faturado && <><dt>Vencimento</dt><dd>{p.vencimento ? data(p.vencimento) : "—"}</dd></>}
                     <dt>Nota fiscal</dt><dd>{p.nota_fiscal || "—"}</dd>
@@ -91,6 +93,11 @@ export function Financeiro() {
                     {p.decidido_por && <><dt>{p.status === "recusado" ? "Recusado por" : p.status === "pago" ? "Pago por" : "Aprovado por"}</dt><dd>{p.decidido_por} · {dataHora(p.pago_em ?? p.decidido_em)}</dd></>}
                     {p.motivo && <><dt>{p.status === "recusado" ? "Motivo" : "Obs. da decisão"}</dt><dd>{p.motivo}</dd></>}
                   </dl>
+                  {(p.status === "pendente" || p.status === "aprovado" || p.status === "pago") && (
+                    <div className="pg-falta" aria-label="Documentos do pagamento">
+                      {DOCUMENTOS_PAGAMENTO.map((d) => { const tem = anexos.some((a) => a.documento === d.id); return <span key={d.id} className={tem ? "ok" : ""}>{tem ? "✓" : "✗"} {d.nome}</span>; })}
+                    </div>
+                  )}
                   {anexos.length > 0 && <ListaAnexos anexos={anexos} />}
                 </div>
                 {p.status === "pago" && (
@@ -98,8 +105,7 @@ export function Financeiro() {
                 )}
                 {decide && (p.status === "pendente" || p.status === "aprovado") && (
                   <div className="pg-acoes">
-                    <button className="btn btn-pri btn-pagar" onClick={() => setDecisao({ p, acao: "pagar" })}>$ PAGAMENTO · dar OK</button>
-                    {p.status === "pendente" && <button className="btn btn-sec" onClick={() => setDecisao({ p, acao: "aprovar" })}>✓ Aprovar (pagar depois)</button>}
+                    <button className="btn btn-pri btn-pagar" onClick={() => setDecisao({ p, acao: "pagar" })}>$ Confirmar pagamento<small>comprovante e nota fiscal</small></button>
                     <button className="btn btn-perigo-sec" onClick={() => setDecisao({ p, acao: "recusar" })}>Recusar</button>
                   </div>
                 )}

@@ -50,7 +50,7 @@ export function Bolinha({ cor, tamanho = 10 }: { cor: string; tamanho?: number }
 }
 
 /** Seleção de fotos, vídeos e documentos (com lista e remoção antes de enviar). */
-export function SeletorArquivos({ arquivos, aoMudar, limiteMB = 50 }: { arquivos: File[]; aoMudar: (f: File[]) => void; limiteMB?: number }) {
+export function SeletorArquivos({ arquivos, aoMudar, limiteMB = 50, rotulo = "📎 Adicionar fotos, vídeos ou documentos" }: { arquivos: File[]; aoMudar: (f: File[]) => void; limiteMB?: number; rotulo?: string }) {
   const ref = useRef<HTMLInputElement>(null);
   const [erro, setErro] = useState("");
   return (
@@ -63,7 +63,7 @@ export function SeletorArquivos({ arquivos, aoMudar, limiteMB = 50 }: { arquivos
           aoMudar([...arquivos, ...novos.filter((f) => f.size <= limiteMB * 1048576)]);
           e.target.value = "";
         }} />
-      <button type="button" className="btn btn-sec" onClick={() => ref.current?.click()}>📎 Adicionar fotos, vídeos ou documentos</button>
+      <button type="button" className="btn btn-sec" onClick={() => ref.current?.click()}>{rotulo}</button>
       {erro && <small className="erro-texto">{erro}</small>}
       {arquivos.length > 0 && (
         <ul className="lista-arquivos">

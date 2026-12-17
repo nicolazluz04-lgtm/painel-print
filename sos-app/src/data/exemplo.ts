@@ -39,7 +39,7 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     u("us-ricardo", "Ricardo", "equipe", "#ea580c", true),
     u("us-julia", "Júlia", "equipe", "#db2777", true),
     u("us-filial-sp", "Filial São Paulo", "filial", "#64748b", false, "fi-sao-paulo"),
-    u("us-bianca", "Bianca (Financeiro)", "financeiro", "#475569", false),
+    u("us-joao", "João (Financeiro)", "financeiro", "#475569", false),
   ];
   const atendentes = usuarios.filter((x) => x.atendente);
 
@@ -218,7 +218,7 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     { nome: "Mecânica Teste do Km 90", doc: "22.222.222/0001-22", pix: ["aleatoria", "exemplo-0000-chave-aleatoria"] },
     { nome: "Guincho Amostra", doc: "000.000.000-00", pix: ["cpf", "000.000.000-00"] },
   ] as const;
-  const status: Pagamento["status"][] = ["pendente", "pendente", "pago", "aprovado", "pago", "recusado"];
+  const status: Pagamento["status"][] = ["pendente", "pendente", "pago", "pendente", "pago", "recusado"];
   const pagamentos: Pagamento[] = chamados.filter((c) => c.etapa === "liberado" || c.etapa === "encerrado").slice(0, status.length).map((c, k) => {
     const pr = prestadores[k % prestadores.length];
     const st = status[k];
@@ -231,10 +231,10 @@ export function dadosDeExemplo(agora = new Date()): Dados {
       servico: ["Guincho até a oficina", "Troca de pneu na estrada", "Reparo no sistema de ar", "Socorro elétrico"][k % 4] + " (exemplo)",
       valor: [850, 320, 1890.5, 460, 1240, 2750][k], categoria_id: CATEGORIAS_DESPESA[k % CATEGORIAS_DESPESA.length].id,
       faturado, pix_tipo: faturado ? null : pr.pix[0], pix_chave: faturado ? "" : pr.pix[1],
-      vencimento: faturado ? new Date(Date.parse(criado) + 15 * 86_400_000).toISOString().slice(0, 10) : null,
+      vencimento: faturado ? new Date(Date.parse(criado) + 28 * 86_400_000).toISOString().slice(0, 10) : null, dias_faturado: faturado ? 28 : null,
       nota_fiscal: faturado || st === "pago" ? `NF ${1200 + k} (exemplo)` : "", pedido_compra: k % 2 === 0 ? `PC-2026-${String(80 + k).padStart(4, "0")}` : "",
       observacao: k === 0 ? "Prestador pediu pagamento ainda hoje." : "", status: st,
-      decidido_por: st === "pendente" ? null : "Bianca (Financeiro)", decidido_em: st === "pendente" ? null : new Date(Date.parse(criado) + 3_600_000).toISOString(),
+      decidido_por: st === "pendente" ? null : "João (Financeiro)", decidido_em: st === "pendente" ? null : new Date(Date.parse(criado) + 3_600_000).toISOString(),
       motivo: st === "recusado" ? "Valor diferente do orçamento aprovado — reenviar com a nota correta." : "",
       pago_em: st === "pago" ? new Date(Date.parse(criado) + 7_200_000).toISOString() : null, custo_id: null, demo: true,
     };

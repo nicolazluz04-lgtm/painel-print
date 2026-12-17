@@ -165,18 +165,26 @@ describe("status passo a passo do card", () => {
   });
 });
 
-import { transicaoPagamento, validarPagamento, type NovoPagamento } from "./financeiro";
+import { documentosFaltando, transicaoPagamento, validarPagamento, vencimentoFaturado, type NovoPagamento } from "./financeiro";
 import { podeDecidirPagamento, podeSolicitarPagamento, podeVerPagamento, podeAbrirChamado } from "./permissoes";
 describe("financeiro", () => {
   const base: NovoPagamento = { prestador_nome: "Guincho X", prestador_documento: "", prestador_telefone: "", servico: "Guincho", valor: 500, categoria_id: null,
-    faturado: false, pix_tipo: "cpf", pix_chave: "000", vencimento: null, nota_fiscal: "", pedido_compra: "", observacao: "" };
+    faturado: false, pix_tipo: "cpf", pix_chave: "000", vencimento: null, nota_fiscal: "", pedido_compra: "", observacao: "", dias_faturado: null };
   const us = (perfil: Usuario["perfil"], id = "u"): Usuario => ({ id, nome: id, login: id, email: "", perfil, cor: "#000000", atendente: perfil === "equipe", filial_id: perfil === "filial" ? "f1" : null, telefone: "", ativo: true });
   it("valida PIX ou faturado", () => {
     expect(validarPagamento(base)).toBeNull();
     expect(validarPagamento({ ...base, pix_chave: " " })).toMatch(/chave PIX/);
-    expect(validarPagamento({ ...base, faturado: true, pix_tipo: null, pix_chave: "" })).toMatch(/vencimento/);
-    expect(validarPagamento({ ...base, faturado: true, vencimento: "2026-12-30" })).toBeNull();
+    expect(validarPagamento({ ...base, faturado: true, pix_tipo: null, pix_chave: "" })).toMatch(/dias faturado/);
+    expect(validarPagamento({ ...base, faturado: true, dias_faturado: 400 })).toMatch(/dias faturado/);
+    expect(validarPagamento({ ...base, faturado: true, dias_faturado: 28, valor: 0 })).toBeNull(); // faturado: valor pode vir com a NF
     expect(validarPagamento({ ...base, valor: 0 })).toMatch(/valor/);
+    expect(validarPagamento({ ...base, prestador_nome: " " })).toMatch(/prestador/);
+  });
+  it("faturado: vencimento pelos dias; confirmação exige comprovante e nota fiscal", () => {
+    expect(vencimentoFaturado(28, new Date(2026, 11, 17))).toBe("2027-01-14");
+    expect(documentosFaltando([])).toEqual(["Comprovante de pagamento", "Nota fiscal"]);
+    expect(documentosFaltando([{ documento: "comprovante" }])).toEqual(["Nota fiscal"]);
+    expect(documentosFaltando([{ documento: "comprovante" }, { documento: "nota_fiscal" }])).toEqual([]);
   });
   it("transições de status", () => {
     expect(transicaoPagamento("pendente", "aprovar")).toBe("aprovado");
@@ -186,9 +194,10 @@ describe("financeiro", () => {
     expect(transicaoPagamento("pendente", "recusar", "valor errado")).toBe("recusado");
     expect(transicaoPagamento("pago", "recusar", "x")).toMatch(/finalizada/);
   });
-  it("permissões: só liberado; equipe responsável solicita; supervisor e financeiro decidem", () => {
+  it("permissões: passo Pagamento antes de liberar; equipe responsável solicita; supervisor e financeiro decidem", () => {
     const carlos = us("equipe", "carlos");
-    expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "execucao" })).toBe(false);
+    expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "execucao" })).toBe(true);
+    expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "cancelado" })).toBe(false);
     expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "liberado" })).toBe(true);
     expect(podeSolicitarPagamento(us("equipe", "marcos"), { atendente_id: "carlos", etapa: "liberado" })).toBe(false);
     expect(podeSolicitarPagamento(us("financeiro"), { atendente_id: "carlos", etapa: "liberado" })).toBe(false);

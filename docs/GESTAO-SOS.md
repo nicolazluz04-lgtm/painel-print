@@ -6,7 +6,7 @@ preparo para WhatsApp e GPS. É **independente do painel antigo** (Control Tower
 
 - Endereço (depois de publicado): `https://painel-print.vercel.app/sos/`
 - Código: `sos-app/` (React + TypeScript + Vite) → gera `sos/` (site publicado)
-- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql` e `106_sos_defeito_os.sql`
+- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql`, `106_sos_defeito_os.sql` e `107_sos_pagamento_passo.sql`
 - Funções: `supabase/functions/sos-usuarios`, `sos-whatsapp`, `sos-gps` (+ `_sos/http.ts`)
 
 ## Arquitetura e decisões
@@ -50,7 +50,7 @@ A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS 
 - O supervisor cadastra a pessoa em **Cadastros › Usuários** e, ao abrir o cadastro, define ou troca a senha (**Definir senha**). Ninguém vê a senha de ninguém.
 - No Supabase Auth a conta fica com o e-mail técnico `<usuário>@usuarios.gestao-sos.local`, que nunca recebe mensagens; o e-mail real é opcional, só para contato. Contas antigas por e-mail continuam entrando.
 - A Edge Function `sos-usuarios` cria/atualiza a conta (só o supervisor, conferido no banco). Regras e testes: `104_sos_login_usuario.sql` e `supabase/testes/sos_teste_login.sql`.
-- Na demonstração, os usuários de exemplo (`ana`, `carlos`, `marcos`, `bianca`, `filial-cps`…) entram com a senha inicial `sos12345`; senhas trocadas ficam só naquele navegador.
+- Na demonstração, os usuários de exemplo (`ana`, `carlos`, `marcos`, `joao`, `filial-sp`…) entram com a senha inicial `sos12345`; senhas trocadas ficam só naquele navegador.
 
 ## Abertura de O.S.
 
@@ -95,18 +95,22 @@ Cálculos em `sos-app/src/lib/indicadores.ts`:
 
 ## Cards: status passo a passo, Report e pagamento
 
-- **Status no card**: Aberto → Aguardando prestador → Em serviço → Liberado. Cada botão grava uma etapa na linha do tempo
+- **Status no card**: Aberto → Aguardando prestador → Em serviço → **Pagamento** → Liberado. Cada botão grava uma etapa na linha do tempo
   (Aguardando prestador = "Deslocamento iniciado", Em serviço = "Execução do serviço", Liberado = "Veículo liberado"), com o nome de quem clicou.
   Só quem pode atualizar o chamado (supervisor ou o atendente responsável) clica; os demais só veem.
 - **Report**: botão em cada card; o texto fica no histórico da placa com nome, data e hora de quem escreveu. Não pode ser apagado.
-- **Solicitar pagamento**: aparece no card e no atendimento quando o veículo está Liberado. O time informa prestador, serviço, valor,
-  forma (não faturado → chave PIX; faturado → vencimento e nota) e pedido de compras, se houver.
+- **Pagamento** (passo amarelo, antes de Liberado): abre a janela "Enviar para pagamento". O time escolhe
+  **Faturado** (informa os dias faturado; o vencimento é calculado; o valor pode ficar para o financeiro preencher com a NF) ou
+  **PIX** (prestador, tipo e chave PIX e valor obrigatórios). Pedido de compras é opcional. No OK a solicitação sobe para o Financeiro
+  e entra na linha do tempo do chamado.
 
 ## Financeiro
 
 Aba para o supervisor e o analista financeiro: cada solicitação mostra os dados do carro e da O.S. (placa, desenho, tipo, filial, km,
 motorista, ocorrência, liberação, atendente) e do prestador (documento, PIX com botão copiar, faturado ou não, NF, pedido de compras).
-Ações: Aprovar, Marcar como pago (o valor vira custo do chamado e entra nos relatórios) ou Recusar (motivo obrigatório).
+Ações: **Confirmar pagamento**, que exige anexar o **comprovante de pagamento** e a **nota fiscal** (sem os dois fica pendente;
+se o pedido veio faturado sem valor, o analista informa o valor da NF), e Recusar (motivo obrigatório). Ao confirmar, o valor vira custo
+do chamado e entra nos relatórios. O banco garante a regra (`107_sos_pagamento_passo.sql`: pago só com os dois documentos anexados).
 Pago e recusado são finais; os dados da solicitação não podem ser alterados nem apagados (gatilhos em `103_sos_financeiro.sql`), e tudo vai para a auditoria.
 A equipe acompanha na mesma aba o status das solicitações dos seus chamados.
 
@@ -157,7 +161,7 @@ Para enviar de verdade:
 
 ## Colocar no ar com dados reais
 
-1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql` e `106_sos_defeito_os.sql` no projeto Supabase.
+1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql`, `106_sos_defeito_os.sql` e `107_sos_pagamento_passo.sql` no projeto Supabase.
 2. Criar o primeiro supervisor: linha em `sos_usuarios` com `login` e `perfil = 'supervisor'` e, no Auth, a conta `<login>@usuarios.gestao-sos.local` com a senha dele (depois disso, ele mesmo cria as senhas dos outros na tela).
 3. `supabase functions deploy sos-usuarios` (para o supervisor criar os acessos pela tela de Usuários) e `supabase functions deploy sos-sascar-veiculo` (consulta da placa). Os segredos `sascar_user` e `sascar_password` precisam existir no Vault.
 4. Preencher `sos-app/public/config.js` com a URL e a chave **publishable** do projeto e gerar o site (`npm run build`).

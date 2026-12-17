@@ -26,8 +26,12 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
   const [mudarPara, setMudarPara] = useState<number | null>(null);
   const [pagando, setPagando] = useState(false);
   const pagto = dados.pagamentos.filter((p) => p.chamado_id === c.id).sort((a, b) => b.criado_em.localeCompare(a.criado_em))[0];
-  const podePagar = podeSolicitarPagamento(eu, c) && (!pagto || pagto.status === "recusado");
+  const pagAtivo = !!pagto && pagto.status !== "recusado";
+  const podePagar = podeSolicitarPagamento(eu, c) && !pagAtivo && c.etapa !== "encerrado";
   const fase = faseDoCard(c.etapa);
+  // Passos do card: Aberto → Aguard. prestador → Em serviço → Pagamento → Liberado
+  const passos = [...FASES_CARD.slice(0, 3), { id: "pagamento", nome: "Pagamento", curto: "Pagamento" }, FASES_CARD[3]];
+  const atual = fase === 3 ? 4 : pagAtivo ? 3 : fase;
   const podeMudar = podeAtualizarChamado(eu, c) && c.etapa !== "encerrado" && c.etapa !== "cancelado";
   const qtdReportes = dados.reportes.filter((r) => r.placa === c.placa).length;
   return (
@@ -68,14 +72,17 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
         <span title="Telefone do motorista">☎ {c.motorista_telefone || "—"}</span>
       </div>
       <div className="cv-fases" role="group" aria-label="Status do chamado">
-        {FASES_CARD.map((x, i) => {
-          const estado = i < fase ? "feita" : i === fase ? "atual" : "proxima";
-          const clicavel = podeMudar && i > fase;
+        {passos.map((x, i) => {
+          const ehPag = x.id === "pagamento";
+          // Pagamento só aparece feito quando há solicitação ativa (pendente, aprovada ou paga).
+          const estado = ehPag && !pagAtivo ? "proxima" : i < atual ? "feita" : i === atual ? "atual" : "proxima";
+          // Pagamento: abre a janela Faturado/PIX (de novo, se o financeiro recusou). Os outros: mudam a etapa.
+          const clicavel = ehPag ? podePagar : podeMudar && i > atual;
           return (
-            <button key={x.id} type="button" className={`cv-fase ${estado}`} disabled={!clicavel} aria-pressed={i === fase}
-              title={i === fase ? `Status atual: ${x.nome}` : clicavel ? `Mudar para ${x.nome}` : x.nome}
-              onClick={(e) => { e.stopPropagation(); if (clicavel) setMudarPara(i); }}>
-              {i < fase ? "✓ " : ""}{x.curto}
+            <button key={x.id} type="button" className={`cv-fase ${estado}${ehPag ? " cv-fase-pag" : ""}`} disabled={!clicavel} aria-pressed={i === atual}
+              title={ehPag ? (pagAtivo ? `Pagamento #${pagto!.numero}: ${NOME_STATUS_PAGAMENTO[pagto!.status]}` : clicavel ? "Enviar para pagamento (Faturado ou PIX)" : "Pagamento") : i === atual ? `Status atual: ${x.nome}` : clicavel ? `Mudar para ${x.nome}` : x.nome}
+              onClick={(e) => { e.stopPropagation(); if (!clicavel) return; if (ehPag) setPagando(true); else setMudarPara(FASES_CARD.findIndex((f) => f.id === x.id)); }}>
+              {estado === "feita" ? "✓ " : ""}{x.curto}
             </button>
           );
         })}
@@ -85,8 +92,7 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
           title="Escrever sobre o andamento deste carro" aria-label={`Report da placa ${c.placa}`}>
           ✎ Report{qtdReportes > 0 && <span className="cv-qtd">{qtdReportes}</span>}
         </button>
-        {podePagar && <button type="button" className="cv-btn-pagar" onClick={(e) => { e.stopPropagation(); setPagando(true); }} title="Pedir ao financeiro o pagamento do prestador">$ Solicitar pagamento</button>}
-        {pagto && !podePagar && <span className={`cv-pagto st-${pagto.status}`} title={`Pagamento #${pagto.numero}`}>$ {NOME_STATUS_PAGAMENTO[pagto.status]}</span>}
+        {pagto && <span className={`cv-pagto st-${pagto.status}`} title={`Pagamento #${pagto.numero}`}>$ {NOME_STATUS_PAGAMENTO[pagto.status]}</span>}
         {c.demo && <span className="cv-demo" title="Dado fictício de demonstração">EXEMPLO</span>}
       </div>
     </div>

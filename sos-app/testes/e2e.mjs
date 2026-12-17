@@ -16,6 +16,8 @@ const ok = (m) => { passos++; console.log("✓", m); };
 
 async function novaPagina(opts = { viewport: { width: 1440, height: 900 } }) {
   const ctx = await browser.newContext({ ...opts, permissions: ["geolocation"], geolocation: { latitude: -22.91, longitude: -47.06 } });
+  // O e2e roda sempre no modo demonstração, mesmo com o site apontando para o Supabase real.
+  await ctx.route("**/config.js", (r) => r.fulfill({ contentType: "application/javascript", body: "window.SOS_CONFIG = { SUPABASE_URL: '', SUPABASE_ANON_KEY: '', PERMITIR_DEMO: true };" }));
   const p = await ctx.newPage();
   p.on("pageerror", (e) => erros.push(String(e)));
   p.on("console", (m) => { if (m.type() === "error" && !/tile|ERR_|Failed to load resource/i.test(m.text())) erros.push(m.text()); });

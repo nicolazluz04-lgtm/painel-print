@@ -1,7 +1,7 @@
 // Modelo de dados do Sistema de Gestão SOS.
 // Os mesmos nomes de campo são usados no banco (supabase/migrations/1xx_sos_*.sql) e no modo demonstração.
 
-export type Perfil = "supervisor" | "equipe" | "filial" | "financeiro";
+export type Perfil = "supervisor" | "adm" | "equipe" | "filial" | "financeiro";
 
 export interface Usuario {
   id: string;

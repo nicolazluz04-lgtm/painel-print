@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatarDuracao, monitorar, nivelPorMinutos, registroValido, validarLimites } from "./alertas";
 import { faseDoCard, FASES_CARD, aplicarAtualizacao, eventosDaMudanca, normalizarPlaca, placaValida, situacao, validarAtualizacao } from "./regras";
-import { podeAtribuir, podeAtualizarChamado, podeVerChamado, podeVerTela } from "./permissoes";
+import { podeAtribuir, podeAtualizarChamado, podeConfigurar, podeEditarCadastros, podeExcluir, podeVerChamado, podeVerTela } from "./permissoes";
 import { CONFIG_PADRAO, type Chamado, type Usuario } from "./tipos";
 import { dadosDeExemplo } from "../data/exemplo";
 import { montarRelatorio, reincidencias, tempoAtendimentoMin } from "../lib/relatorios";
@@ -105,22 +105,33 @@ describe("linha do tempo", () => {
 describe("permissões por perfil", () => {
   const u = (p: Partial<Usuario>): Usuario => ({ id: "u", nome: "", login: "u", email: "", perfil: "equipe", cor: "#000000", atendente: true, filial_id: null, telefone: "", ativo: true, ...p });
   const sup = u({ id: "sup", perfil: "supervisor" }), carlos = u({ id: "carlos" }), fil = u({ id: "fil", perfil: "filial", filial_id: "f1", atendente: false });
-  it("telas", () => {
-    expect(podeVerTela(sup, "configuracoes")).toBe(true);
-    expect(podeVerTela(carlos, "cadastros")).toBe(false);
+  const adm = u({ id: "adm", perfil: "adm", atendente: false }), fin = u({ id: "fin", perfil: "financeiro", atendente: false });
+  it("telas: atendente técnico, financeiro, supervisor e adm veem tudo; filial não", () => {
+    for (const x of [sup, adm, carlos, fin]) for (const t of ["configuracoes", "cadastros", "relatorios", "auditoria", "financeiro"] as const) expect(podeVerTela(x, t)).toBe(true);
     expect(podeVerTela(fil, "relatorios")).toBe(false);
+    expect(podeVerTela(fil, "cadastros")).toBe(false);
   });
-  it("equipe vê os seus e os sem responsável; filial vê a sua filial", () => {
-    expect(podeVerChamado(carlos, chamado({ atendente_id: "carlos" }))).toBe(true);
-    expect(podeVerChamado(carlos, chamado({ atendente_id: null }))).toBe(true);
-    expect(podeVerChamado(carlos, chamado({ atendente_id: "marcos" }))).toBe(false);
+  it("todos os perfis gerais veem e editam todos os chamados; filial só a sua", () => {
+    for (const x of [sup, adm, carlos, fin]) {
+      expect(podeVerChamado(x, chamado({ atendente_id: "marcos" }))).toBe(true);
+      expect(podeAtualizarChamado(x, chamado({ atendente_id: "marcos" }))).toBe(true);
+      expect(podeAtribuir(x, chamado({ atendente_id: "marcos" }), "outro")).toBe(true);
+      expect(podeEditarCadastros(x, "veiculos")).toBe(true);
+      expect(podeConfigurar(x)).toBe(true);
+    }
     expect(podeVerChamado(fil, chamado({ filial_id: "f2" }))).toBe(false);
-  });
-  it("só supervisor ou responsável atualizam; equipe só assume sem responsável", () => {
-    expect(podeAtualizarChamado(carlos, chamado({ atendente_id: "marcos" }))).toBe(false);
     expect(podeAtualizarChamado(fil, chamado())).toBe(false);
-    expect(podeAtribuir(carlos, chamado({ atendente_id: null }), "carlos")).toBe(true);
-    expect(podeAtribuir(carlos, chamado({ atendente_id: "marcos" }), "carlos")).toBe(false);
+    expect(podeEditarCadastros(fil, "veiculos")).toBe(false);
+  });
+  it("excluir e definir acessos: só supervisor e adm", () => {
+    expect(podeExcluir(sup)).toBe(true);
+    expect(podeExcluir(adm)).toBe(true);
+    expect(podeExcluir(carlos)).toBe(false);
+    expect(podeExcluir(fin)).toBe(false);
+    expect(podeExcluir(fil)).toBe(false);
+    expect(podeEditarCadastros(adm, "usuarios")).toBe(true);
+    expect(podeEditarCadastros(carlos, "usuarios")).toBe(false);
+    expect(podeEditarCadastros(fin, "usuarios")).toBe(false);
   });
 });
 
@@ -194,19 +205,18 @@ describe("financeiro", () => {
     expect(transicaoPagamento("pendente", "recusar", "valor errado")).toBe("recusado");
     expect(transicaoPagamento("pago", "recusar", "x")).toMatch(/finalizada/);
   });
-  it("permissões: passo Pagamento antes de liberar; equipe responsável solicita; supervisor e financeiro decidem", () => {
+  it("permissões: passo Pagamento antes de liberar; perfis gerais solicitam; financeiro, supervisor e adm confirmam", () => {
     const carlos = us("equipe", "carlos");
     expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "execucao" })).toBe(true);
     expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "cancelado" })).toBe(false);
-    expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "liberado" })).toBe(true);
-    expect(podeSolicitarPagamento(us("equipe", "marcos"), { atendente_id: "carlos", etapa: "liberado" })).toBe(false);
-    expect(podeSolicitarPagamento(us("financeiro"), { atendente_id: "carlos", etapa: "liberado" })).toBe(false);
+    expect(podeSolicitarPagamento(us("equipe", "marcos"), { atendente_id: "carlos", etapa: "liberado" })).toBe(true);
+    expect(podeSolicitarPagamento(us("filial"), { atendente_id: "carlos", etapa: "liberado" })).toBe(false);
     expect(podeDecidirPagamento(us("financeiro"))).toBe(true);
+    expect(podeDecidirPagamento(us("adm"))).toBe(true);
     expect(podeDecidirPagamento(carlos)).toBe(false);
+    expect(podeVerPagamento(carlos)).toBe(true);
     expect(podeVerPagamento(us("filial"), { atendente_id: null, filial_id: "f1" })).toBe(false);
-    expect(podeVerTela(us("financeiro"), "financeiro")).toBe(true);
-    expect(podeVerTela(us("financeiro"), "cadastros")).toBe(false);
-    expect(podeAbrirChamado(us("financeiro"), "f1")).toBe(false);
+    expect(podeAbrirChamado(us("financeiro"), "f1")).toBe(true);
   });
 });
 

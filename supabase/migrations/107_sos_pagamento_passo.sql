@@ -64,7 +64,7 @@ create or replace function public.sos_pagamento_antes_alterar() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare eu public.sos_usuarios := public.sos_eu(); v_custo text; livres text[] := array['status','decidido_por','decidido_em','motivo','pago_em','custo_id'];
 begin
-  if not coalesce(eu.perfil in ('supervisor','financeiro'), false) then raise exception 'Só o supervisor ou o financeiro decidem pagamentos.'; end if;
+  if not public.sos_financeiro() then raise exception 'Só o supervisor ou o financeiro decidem pagamentos.'; end if;
   if old.valor = 0 and new.status = 'pago' then livres := array_append(livres, 'valor'); end if;
   if (to_jsonb(new) - livres) is distinct from (to_jsonb(old) - livres) then
     raise exception 'Os dados da solicitação não podem ser alterados; recuse e peça uma nova.';

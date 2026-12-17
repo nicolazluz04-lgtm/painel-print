@@ -49,7 +49,7 @@ do $$ begin
   assert (select usuario_nome from sos_atualizacoes where chamado_id='c1' and tipo='observacao') = 'Filial1', 'autor forçado';
 end $$;
 
--- 3) Equipe: vê chamado sem responsável, assume, registra etapas; outro atendente não vê mais
+-- 3) Equipe (atendente técnico): assume, registra etapas; outro atendente continua vendo e também pode atualizar (108)
 select pg_temp.entrar('marcos@t.com'); set role authenticated;
 do $$ begin assert (select count(*) from sos_chamados where id='c1') = 1, 'marcos vê sem responsável'; end $$;
 reset role;
@@ -62,8 +62,10 @@ do $$ declare c sos_chamados; begin
   assert (select count(*) from sos_notificacoes where chamado_id='c1' and evento='responsavel_atribuido') = 1, 'notif atribuicao';
 end $$;
 select pg_temp.entrar('marcos@t.com'); set role authenticated;
-do $$ begin assert (select count(*) from sos_chamados where id='c1') = 0, 'marcos não vê mais'; end $$;
-select pg_temp.falha($$insert into sos_atualizacoes (chamado_id, tipo, atendente_id, descricao) values ('c1','atribuicao','marcos','')$$, 'row-level security');
+do $$ begin assert (select count(*) from sos_chamados where id='c1') = 1, 'marcos continua vendo o chamado do carlos'; end $$;
+reset role;
+select pg_temp.entrar('fil1@t.com'); set role authenticated;
+select pg_temp.falha($$insert into sos_atualizacoes (chamado_id, tipo, atendente_id, descricao) values ('c1','atribuicao','fil1','')$$, 'row-level security');
 reset role;
 select pg_temp.entrar('carlos@t.com'); set role authenticated;
 insert into sos_atualizacoes (chamado_id, tipo, etapa, descricao) values ('c1','etapa','deslocamento','Saindo da base');
@@ -75,12 +77,15 @@ insert into sos_atualizacoes (chamado_id, tipo, descricao, espera_ate) values ('
 -- histórico imutável
 select pg_temp.falha($$update sos_atualizacoes set descricao='x' where chamado_id='c1'$$, 'permission denied');
 select pg_temp.falha($$delete from sos_atualizacoes where chamado_id='c1'$$, 'permission denied');
--- equipe não altera o chamado direto (RLS: nenhuma linha afetada)
-update sos_chamados set etapa='liberado', prioridade='baixa' where id='c1';
+-- equipe edita os dados do chamado, mas etapa e horários só mudam pela linha do tempo
+select pg_temp.falha($$update sos_chamados set etapa='liberado' where id='c1'$$, 'linha do tempo');
+update sos_chamados set prioridade='alta' where id='c1';
+-- e não apaga chamado
+select pg_temp.falha($$delete from sos_chamados where id='c1'$$, 'permission denied');
 reset role;
 do $$ declare c sos_chamados; begin
   select * into c from sos_chamados where id='c1';
-  assert c.etapa = 'deslocamento' and c.prioridade <> 'baixa', 'etapa';
+  assert c.etapa = 'deslocamento' and c.prioridade = 'alta', 'etapa/prioridade';
   assert c.espera_ate <= now() + interval '241 minutes' and c.espera_ate > now() + interval '239 minutes', 'prazo limitado';
   assert c.espera_motivo = 'Aguardando peça', 'motivo';
   assert (select count(*) from sos_atualizacoes where chamado_id='c1') = 5, 'registros mantidos';
@@ -118,11 +123,36 @@ do $$ declare c sos_chamados; begin
   assert (select count(*) from sos_notificacoes where chamado_id='c1' and evento='veiculo_liberado') = 1, 'notif liberado';
 end $$;
 
--- 6) Cadastros: só supervisor grava; filial só vê os seus veículos; anon não lê nada
+-- 6) Cadastros: perfis gerais incluem e alteram; só supervisor/adm excluem e definem usuários; filial só vê os seus veículos
+insert into sos_usuarios (id, nome, email, perfil, cor, atendente) values ('adm','Adm','adm@t.com','adm','#000005',false), ('joao','João','joao@t.com','financeiro','#000006',false);
 select pg_temp.entrar('carlos@t.com'); set role authenticated;
-select pg_temp.falha($$insert into sos_filiais (nome) values ('X')$$, 'row-level security');
-do $$ begin assert (select count(*) from sos_veiculos) = 2, 'equipe vê frota'; assert (select count(*) from sos_auditoria) = 0, 'equipe sem auditoria'; end $$;
+insert into sos_filiais (id, nome) values ('fx','X');
+update sos_filiais set cidade = 'Serra' where id = 'fx';
+delete from sos_filiais where id = 'fx';   -- RLS: nenhuma linha afetada
+select pg_temp.falha($$insert into sos_usuarios (nome, email, perfil) values ('Z','z@t.com','adm')$$, 'row-level security');
+update sos_usuarios set perfil = 'adm' where id = 'carlos';   -- RLS: nenhuma linha afetada
+update sos_config set limite_atencao = 25;
+do $$ begin assert (select count(*) from sos_veiculos) = 2, 'equipe vê frota'; assert (select count(*) from sos_auditoria) > 0, 'equipe vê auditoria'; end $$;
 reset role;
+do $$ begin
+  assert (select cidade from sos_filiais where id='fx') = 'Serra', 'equipe inclui e altera cadastro';
+  assert (select perfil from sos_usuarios where id='carlos') = 'equipe', 'equipe não muda perfil';
+  assert (select limite_atencao from sos_config) = 25, 'equipe altera configuração';
+end $$;
+update sos_config set limite_atencao = 30;
+select pg_temp.entrar('joao@t.com'); set role authenticated;
+delete from sos_filiais where id = 'fx';   -- financeiro também não exclui
+do $$ begin assert (select count(*) from sos_chamados) = 1, 'financeiro vê chamados'; end $$;
+reset role;
+do $$ begin assert (select count(*) from sos_filiais where id='fx') = 1, 'só gestor exclui'; end $$;
+select pg_temp.entrar('adm@t.com'); set role authenticated;
+delete from sos_filiais where id = 'fx';
+insert into sos_usuarios (id, nome, email, perfil, cor) values ('novo','Novo','novo@t.com','equipe','#000007');
+reset role;
+do $$ begin
+  assert (select count(*) from sos_filiais where id='fx') = 0, 'adm exclui';
+  assert (select count(*) from sos_usuarios where id='novo') = 1, 'adm cria usuário';
+end $$;
 select pg_temp.entrar('fil1@t.com'); set role authenticated;
 do $$ begin assert (select count(*) from sos_veiculos) = 1, 'filial vê só os seus'; end $$;
 update sos_config set limite_atencao = 1;  -- RLS: nenhuma linha afetada

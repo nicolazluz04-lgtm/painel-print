@@ -1,5 +1,5 @@
 // Define o acesso (usuário e senha no Supabase Auth) de uma pessoa já cadastrada em sos_usuarios,
-// ou troca a senha. Só o supervisor: quem decide é o banco (sos_perfil() com o login de quem chamou).
+// ou troca a senha. Só o supervisor ou o administrador: quem decide é o banco (sos_perfil() com o login de quem chamou).
 // POST { login, senha }   (compatível: { email, senha } para contas antigas por e-mail)
 // A conta do Auth usa o e-mail técnico "<login>@usuarios.gestao-sos.local" (nunca recebe mensagens).
 import { barrar, comoUsuario, json, servico } from "../_sos/http.ts";
@@ -11,7 +11,7 @@ Deno.serve(async (req) => {
   const p = barrar(req); if (p) return p;
   if (req.method !== "POST") return json(req, { erro: "Método não permitido." }, 405);
   const perfil = await comoUsuario(req).rpc("sos_perfil");
-  if (perfil.data !== "supervisor") return json(req, { erro: "Somente o supervisor define acessos." }, 403);
+  if (perfil.data !== "supervisor" && perfil.data !== "adm") return json(req, { erro: "Somente o supervisor ou o administrador definem acessos." }, 403);
 
   const b = await req.json().catch(() => ({}));
   const login = String(b.login ?? "").trim().toLowerCase();

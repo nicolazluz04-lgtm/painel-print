@@ -21,7 +21,7 @@ export function ModalAtualizacao({ chamado, corrige, aoFechar }: { chamado: Cham
   const { eu, dados, registrar, avisar } = useSOS();
   const podeOperar = podeAtualizarChamado(eu, chamado);
   const disponiveis = corrige ? [] : TIPOS.filter((t) =>
-    t.id === "observacao" || (t.id === "atribuicao" ? (eu.perfil === "supervisor" || podeAtribuir(eu, chamado, eu.id)) : podeOperar));
+    t.id === "observacao" || (t.id === "atribuicao" ? podeAtribuir(eu, chamado, eu.id) : podeOperar));
   const fechado = chamado.etapa === "encerrado" || chamado.etapa === "cancelado";
   const [tipo, setTipo] = useState<TipoAtualizacao>(corrige ? "correcao" : fechado ? "observacao" : disponiveis[0]?.id ?? "observacao");
   const proxima = ETAPAS.find((e) => ordemEtapa(e.id) > ordemEtapa(chamado.etapa) && e.id !== "responsavel_atribuido")?.id ?? "";
@@ -71,8 +71,8 @@ export function ModalAtualizacao({ chamado, corrige, aoFechar }: { chamado: Cham
         )}
         {tipo === "atribuicao" && (
           <Campo rotulo="Responsável"><select value={atendente} onChange={(e) => setAtendente(e.target.value)}>
-            {eu.perfil === "supervisor" && <option value="">Sem responsável</option>}
-            {dados.usuarios.filter((u) => u.atendente && u.ativo && (eu.perfil === "supervisor" || u.id === eu.id)).map((u) => <option key={u.id} value={u.id}>● {u.nome}</option>)}</select>
+            {eu.perfil !== "filial" && <option value="">Sem responsável</option>}
+            {dados.usuarios.filter((u) => u.atendente && u.ativo && eu.perfil !== "filial").map((u) => <option key={u.id} value={u.id}>● {u.nome}</option>)}</select>
             <small className="campo-dica">O contorno do card muda para a cor do novo responsável.</small></Campo>
         )}
         {tipo === "justificativa" && (

@@ -4,58 +4,57 @@ import type { Chamado, Perfil, Usuario } from "./tipos";
 
 export type Tela = "dashboard" | "mapa" | "chamados" | "cadastros" | "relatorios" | "notificacoes" | "auditoria" | "configuracoes" | "financeiro";
 
+const TODAS: Tela[] = ["dashboard", "mapa", "chamados", "financeiro", "cadastros", "relatorios", "notificacoes", "auditoria", "configuracoes"];
 const TELAS: Record<Perfil, Tela[]> = {
-  supervisor: ["dashboard", "mapa", "chamados", "financeiro", "cadastros", "relatorios", "notificacoes", "auditoria", "configuracoes"],
-  equipe: ["dashboard", "mapa", "chamados", "financeiro"],
+  supervisor: TODAS,
+  adm: TODAS,
+  equipe: TODAS,
+  financeiro: ["financeiro", ...TODAS.filter((t) => t !== "financeiro")],
   filial: ["dashboard", "mapa", "chamados"],
-  financeiro: ["financeiro", "dashboard", "chamados"],
 };
+
+/** Supervisor e Administrador: além de ver e editar tudo, são os únicos que EXCLUEM e que definem acessos (usuários e senhas). */
+export function ehGestor(u: Usuario) { return u.perfil === "supervisor" || u.perfil === "adm"; }
+/** Atendente técnico, analista financeiro, supervisor e administrador: veem tudo e editam tudo (excluir só o gestor). */
+export function ehGeral(u: Usuario) { return u.perfil !== "filial"; }
 
 export function podeVerTela(u: Usuario, t: Tela) { return TELAS[u.perfil].includes(t); }
 
-/** Quais chamados o usuário enxerga. */
+/** Quais chamados o usuário enxerga: todos, exceto a filial (só os da própria filial). */
 export function podeVerChamado(u: Usuario, c: Pick<Chamado, "atendente_id" | "filial_id">) {
-  if (u.perfil === "supervisor" || u.perfil === "financeiro") return true;
-  if (u.perfil === "equipe") return c.atendente_id === u.id || c.atendente_id === null;
+  if (ehGeral(u)) return true;
   return !!u.filial_id && c.filial_id === u.filial_id;
 }
 
 /** Abrir chamado: todos os perfis; a filial só para a própria filial. */
 export function podeAbrirChamado(u: Usuario, filialId: string | null) {
-  if (u.perfil === "financeiro") return false;
   if (u.perfil === "filial") return !!u.filial_id && filialId === u.filial_id;
   return true;
 }
 
-/** Registrar andamento operacional (etapas, diagnóstico, justificativa, custos). */
-export function podeAtualizarChamado(u: Usuario, c: Pick<Chamado, "atendente_id">) {
-  if (u.perfil === "supervisor") return true;
-  return u.perfil === "equipe" && c.atendente_id === u.id;
-}
+/** Registrar andamento (etapas, diagnóstico, justificativa, custos) e editar o chamado. */
+export function podeAtualizarChamado(u: Usuario, _c?: Pick<Chamado, "atendente_id">) { return ehGeral(u); }
 
 /** Observação administrativa (não zera o relógio): quem vê o chamado pode registrar. */
 export function podeObservar(u: Usuario, c: Pick<Chamado, "atendente_id" | "filial_id">) { return podeVerChamado(u, c); }
 
-/** Atribuir/trocar o responsável: supervisor; a equipe pode assumir um chamado sem responsável. */
-export function podeAtribuir(u: Usuario, c: Pick<Chamado, "atendente_id">, novo: string | null) {
-  if (u.perfil === "supervisor") return true;
-  return u.perfil === "equipe" && c.atendente_id === null && novo === u.id;
-}
+/** Atribuir/trocar o responsável. */
+export function podeAtribuir(u: Usuario, _c?: Pick<Chamado, "atendente_id">, _novo?: string | null) { return ehGeral(u); }
 
 export function podeLancarCusto(u: Usuario, c: Pick<Chamado, "atendente_id">) { return podeAtualizarChamado(u, c); }
-export function podeEditarCadastros(u: Usuario) { return u.perfil === "supervisor"; }
-export function podeConfigurar(u: Usuario) { return u.perfil === "supervisor"; }
+/** Cadastros: incluir e alterar todos os perfis gerais; usuários e acessos (senhas, perfis) só o gestor. */
+export function podeEditarCadastros(u: Usuario, col?: string) { return col === "usuarios" ? ehGestor(u) : ehGeral(u); }
+/** Excluir (cadastros, custos e qualquer outro registro que possa ser apagado): só supervisor e administrador. */
+export function podeExcluir(u: Usuario) { return ehGestor(u); }
+export function podeConfigurar(u: Usuario) { return ehGeral(u); }
 
-/** Solicitar pagamento: quem atende o chamado (ou o supervisor), no passo "Pagamento" do card (antes de liberar) ou depois. */
+/** Solicitar pagamento: no passo "Pagamento" do card (antes de liberar) ou depois. */
 export function podeSolicitarPagamento(u: Usuario, c: Pick<Chamado, "atendente_id" | "etapa">) {
   return podeAtualizarChamado(u, c) && c.etapa !== "cancelado";
 }
-/** Aprovar, recusar e marcar como pago: supervisor e analista financeiro. */
-export function podeDecidirPagamento(u: Usuario) { return u.perfil === "supervisor" || u.perfil === "financeiro"; }
-/** Quem vê uma solicitação: supervisor e financeiro todas; a equipe as dos chamados que vê. */
-export function podeVerPagamento(u: Usuario, c: Pick<Chamado, "atendente_id" | "filial_id"> | undefined) {
-  if (podeDecidirPagamento(u)) return true;
-  return u.perfil === "equipe" && !!c && podeVerChamado(u, c);
-}
+/** Confirmar o pagamento (comprovante + NF) ou recusar: analista financeiro, supervisor e administrador. */
+export function podeDecidirPagamento(u: Usuario) { return ehGestor(u) || u.perfil === "financeiro"; }
+/** Quem vê as solicitações: todos os perfis gerais. */
+export function podeVerPagamento(u: Usuario, _c?: Pick<Chamado, "atendente_id" | "filial_id">) { return ehGeral(u); }
 
-export const NOME_PERFIL: Record<Perfil, string> = { supervisor: "Supervisor", equipe: "Equipe SOS", filial: "Filial", financeiro: "Analista financeiro" };
+export const NOME_PERFIL: Record<Perfil, string> = { supervisor: "Supervisor", adm: "Administrador", equipe: "Atendente técnico", financeiro: "Analista financeiro", filial: "Filial" };

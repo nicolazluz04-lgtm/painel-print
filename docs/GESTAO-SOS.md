@@ -6,7 +6,7 @@ preparo para WhatsApp e GPS. É **independente do painel antigo** (Control Tower
 
 - Endereço (depois de publicado): `https://painel-print.vercel.app/sos/`
 - Código: `sos-app/` (React + TypeScript + Vite) → gera `sos/` (site publicado)
-- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql`, `106_sos_defeito_os.sql` e `107_sos_pagamento_passo.sql`
+- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql`, `106_sos_defeito_os.sql`, `107_sos_pagamento_passo.sql` e `108_sos_permissoes_gerais.sql`
 - Funções: `supabase/functions/sos-usuarios`, `sos-whatsapp`, `sos-gps` (+ `_sos/http.ts`)
 
 ## Arquitetura e decisões
@@ -37,12 +37,14 @@ Navegador (computador ou celular)
 
 | Perfil | Vê | Pode |
 |---|---|---|
-| Supervisor | tudo | cadastros, configurações (limites de alerta, WhatsApp, GPS), relatórios, auditoria, atribuir/trocar responsável, atualizar qualquer chamado |
-| Equipe SOS | chamados sob sua responsabilidade e os sem responsável; frota | assumir chamado sem responsável, registrar etapas/andamento/justificativa, custos, enviar localização do celular, reportar |
+| Supervisor | tudo | tudo: editar e **excluir**, definir usuários, perfis e senhas, confirmar pagamentos |
+| Administrador (`adm`) | tudo | o mesmo que o supervisor |
+| Atendente técnico | tudo | editar tudo (chamados de qualquer atendente, linha do tempo, custos, cadastros, configurações, pedir pagamento); **não exclui** nem define acessos |
+| Analista financeiro | tudo | editar tudo e confirmar/recusar pagamentos (comprovante + NF); **não exclui** nem define acessos |
 | Filial | chamados e veículos da própria filial | abrir chamado da própria filial, observação administrativa, report no card |
-| Analista financeiro | todos os chamados (leitura) e todas as solicitações de pagamento | aprovar, marcar como pago (vira custo do chamado) ou recusar com motivo; não abre chamado nem mexe em cadastros |
 
-A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS de `101_sos_schema.sql` e `103_sos_financeiro.sql` (banco).
+Excluir é só do supervisor e do administrador. Linha do tempo, auditoria, reportes e chamados nunca são apagados por ninguém (o chamado é cancelado pela linha do tempo).
+A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS de `101_sos_schema.sql`, `103_sos_financeiro.sql` e `108_sos_permissoes_gerais.sql` (banco).
 
 ## Acesso: um usuário para cada pessoa
 
@@ -161,7 +163,7 @@ Para enviar de verdade:
 
 ## Colocar no ar com dados reais
 
-1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql`, `106_sos_defeito_os.sql` e `107_sos_pagamento_passo.sql` no projeto Supabase.
+1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql`, `105_sos_abertura_os.sql`, `106_sos_defeito_os.sql`, `107_sos_pagamento_passo.sql` e `108_sos_permissoes_gerais.sql` no projeto Supabase.
 2. Criar o primeiro supervisor: linha em `sos_usuarios` com `login` e `perfil = 'supervisor'` e, no Auth, a conta `<login>@usuarios.gestao-sos.local` com a senha dele (depois disso, ele mesmo cria as senhas dos outros na tela).
 3. `supabase functions deploy sos-usuarios` (para o supervisor criar os acessos pela tela de Usuários) e `supabase functions deploy sos-sascar-veiculo` (consulta da placa). Os segredos `sascar_user` e `sascar_password` precisam existir no Vault.
 4. Preencher `sos-app/public/config.js` com a URL e a chave **publishable** do projeto e gerar o site (`npm run build`).

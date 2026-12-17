@@ -58,7 +58,7 @@ export function ProvedorSOS({ arm, dadosIniciais, aoSair, children }: { arm: Arm
 
   // Modo demonstração: o navegador do supervisor faz o papel do agendador do banco (sos_verificar_alertas).
   useEffect(() => {
-    if (arm.modo !== "demo" || eu.perfil !== "supervisor") return;
+    if (arm.modo !== "demo" || !P.ehGestor(eu)) return;
     const novos = dados.chamados.flatMap((c) => {
       const m = monitorar(c, dados.config, agora);
       const ev: EventoNotificacao | null = m.nivel === "critico" ? "chamado_critico" : m.nivel === "alerta" ? "sem_atualizacao" : null;
@@ -175,13 +175,13 @@ export function ProvedorSOS({ arm, dadosIniciais, aoSair, children }: { arm: Arm
       await recarregar();
     },
     async salvarCadastro(col, row) {
-      if (!P.podeEditarCadastros(eu) || !CADASTROS.includes(col)) throw new ErroPermissao();
+      if (!P.podeEditarCadastros(eu, col) || !CADASTROS.includes(col)) throw new ErroPermissao();
       if (row.id && (dados[col] as { id: string }[]).some((x) => x.id === row.id)) await arm.atualizar(col, row.id, row);
       else await arm.inserir(col, row as never);
       await recarregar();
     },
     async excluirCadastro(col, id) {
-      if (!P.podeEditarCadastros(eu) || !CADASTROS.includes(col)) throw new ErroPermissao();
+      if (!P.podeExcluir(eu) || !CADASTROS.includes(col)) throw new ErroPermissao();
       await arm.remover(col, id);
       await recarregar();
     },

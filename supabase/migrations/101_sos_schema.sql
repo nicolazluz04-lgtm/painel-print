@@ -26,7 +26,7 @@ create table if not exists public.sos_usuarios (
   id         text primary key default gen_random_uuid()::text,
   nome       text not null,
   email      text not null unique check (email = lower(email)),
-  perfil     text not null default 'filial' check (perfil in ('supervisor','equipe','filial','financeiro')),
+  perfil     text not null default 'filial' check (perfil in ('supervisor','adm','equipe','filial','financeiro')),
   cor        text not null default '#64748b' check (cor ~ '^#[0-9a-fA-F]{6}$'),
   atendente  boolean not null default false,
   filial_id  text,

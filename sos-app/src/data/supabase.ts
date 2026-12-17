@@ -80,7 +80,7 @@ export function criarSupabase(usuario: Usuario): Armazenamento {
     modo: "supabase",
     usuario,
     async carregar(): Promise<Dados> {
-      const sup = usuario.perfil === "supervisor";
+      const sup = usuario.perfil !== "filial";
       const [usuarios, filiais, motoristas, marcas, modelos, tipos_veiculo, veiculos, tipos_ocorrencia, categorias_despesa, responsaveis,
         chamados, atualizacoes, anexos, reportes, custos, posicoes, notificacoes, auditoria, cfg, pagamentos] = await Promise.all([
         todos("usuarios"), todos("filiais"), todos("motoristas"), todos("marcas"), todos("modelos"), todos("tipos_veiculo"), todos("veiculos"),

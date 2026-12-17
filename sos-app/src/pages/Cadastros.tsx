@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { Bolinha, Campo, Confirmar, Modal, SeloDemo, Vazio } from "../components/ui";
 import { DESENHOS_DISPONIVEIS, VehicleIcon } from "../components/VehicleIcon";
-import { NOME_PERFIL, podeEditarCadastros } from "../domain/permissoes";
+import { NOME_PERFIL, podeEditarCadastros, podeExcluir } from "../domain/permissoes";
 import { formatarPlaca, normalizarPlaca, placaValida } from "../domain/regras";
 import type { Colecao, Dados, Desenho } from "../domain/tipos";
 import { useSOS } from "../data/store";
@@ -108,7 +108,7 @@ export function Cadastros({ tipo = "usuarios", id }: { tipo?: string; id?: strin
   const linhas = useMemo(() => (dados[def.col] as unknown as Linha[]).filter((r) => (!def.filtro || def.filtro(r))
     && (!busca || Object.values(r).some((v) => String(v ?? "").toLowerCase().includes(busca.toLowerCase())))), [dados, def, busca]);
   const editando = id === "novo" ? {} : id ? (dados[def.col] as unknown as Linha[]).find((r) => r.id === id) : null;
-  const pode = podeEditarCadastros(eu);
+  const pode = podeEditarCadastros(eu, def.col);
   return (
     <div className="pagina">
       <div className="pagina-topo"><h1>Cadastros</h1></div>
@@ -133,7 +133,7 @@ export function Cadastros({ tipo = "usuarios", id }: { tipo?: string; id?: strin
 }
 
 function FormCadastro({ def, inicial, aoFechar }: { def: Def; inicial: Partial<Linha>; aoFechar: () => void }) {
-  const { dados, salvarCadastro, excluirCadastro, avisar, arm } = useSOS();
+  const { dados, salvarCadastro, excluirCadastro, avisar, arm, eu } = useSOS();
   const novo = !inicial.id;
   const [r, setR] = useState<Linha>(() => {
     const base: Linha = { id: "" };
@@ -165,7 +165,7 @@ function FormCadastro({ def, inicial, aoFechar }: { def: Def; inicial: Partial<L
   return (
     <Modal titulo={`${novo ? "Novo" : "Editar"} ${def.singular}`} aoFechar={aoFechar}
       rodape={<>
-        {!novo && <button className="btn btn-perigo-sec" onClick={() => setExcluir(true)}>Excluir</button>}
+        {!novo && podeExcluir(eu) && <button className="btn btn-perigo-sec" onClick={() => setExcluir(true)}>Excluir</button>}
         <span className="espaco" />
         <button className="btn btn-sec" onClick={aoFechar}>Cancelar</button><button className="btn btn-pri" onClick={salvar}>Salvar</button>
       </>}>

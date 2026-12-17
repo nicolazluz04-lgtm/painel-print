@@ -20,14 +20,13 @@ insert into sos_chamados (id, placa, filial_id, descricao, carga) values ('p1','
 insert into sos_atualizacoes (chamado_id, tipo, atendente_id, descricao) values ('p1','atribuicao','carlos','');
 reset role;
 
--- 1) financeiro vê todos os chamados, mas não abre chamado nem registra andamento
+-- 1) financeiro vê todos os chamados e também abre chamado (108: perfis gerais veem e editam tudo)
 select pg_temp.entrar('fin@t.com'); set role authenticated;
 do $$ begin assert (select count(*) from sos_chamados) = (select count(*) from sos_chamados), 'x'; assert (select count(*) from sos_chamados where id='p1') = 1, 'financeiro vê chamados'; end $$;
-select pg_temp.falha($$insert into sos_chamados (id, placa, filial_id, descricao, carga) values ('px','XYZ9876','f2','x','vazio')$$, 'row-level security');
-select pg_temp.falha($$insert into sos_atualizacoes (chamado_id, tipo, etapa, descricao) values ('p1','etapa','deslocamento','x')$$, 'Só o supervisor');
+insert into sos_chamados (id, placa, filial_id, descricao, carga) values ('px','XYZ9876','f2','x','vazio');
 reset role;
 
--- 2) passo "Pagamento" antes de liberar: o responsável solicita com o chamado em andamento; Marcos (não responsável) nunca
+-- 2) passo "Pagamento" antes de liberar: quem atende solicita com o chamado em andamento
 select pg_temp.entrar('carlos@t.com'); set role authenticated;
 -- PIX sem chave ou sem valor é recusado; faturado sem dias também
 select pg_temp.falha($$insert into sos_pagamentos (chamado_id, placa, prestador_nome, servico, valor, faturado, pix_tipo, pix_chave) values ('p1','x','Guincho X','Guincho',500,false,'cpf','')$$, 'chave PIX');
@@ -53,8 +52,8 @@ do $$ declare p sos_pagamentos; begin
   assert (select valor from sos_pagamentos where id='pg3') = 0, 'faturado sem valor: vem com a NF';
 end $$;
 select pg_temp.entrar('marcos@t.com'); set role authenticated;
-do $$ begin assert (select count(*) from sos_pagamentos) = 0, 'marcos não vê pagamentos do chamado do carlos'; end $$;
-select pg_temp.falha($$insert into sos_pagamentos (chamado_id, placa, prestador_nome, servico, valor, faturado, dias_faturado) values ('p1','x','Z','Z',1,true,5)$$, 'row-level security');
+do $$ begin assert (select count(*) from sos_pagamentos) = 3, 'marcos (atendente técnico) vê todos os pagamentos'; end $$;
+update sos_pagamentos set status='pago' where id='pg1'; -- RLS: atendente não confirma pagamento (nenhuma linha afetada)
 reset role;
 select pg_temp.entrar('fil1@t.com'); set role authenticated;
 do $$ begin assert (select count(*) from sos_pagamentos) = 0, 'filial não vê pagamentos'; end $$;

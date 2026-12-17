@@ -146,7 +146,7 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
     } catch (x) { setErro((x as Error).message); } finally { setEnviando(false); }
   }
 
-  const atendentes = dados.usuarios.filter((u) => u.atendente && u.ativo && (eu.perfil === "supervisor" || u.id === eu.id));
+  const atendentes = dados.usuarios.filter((u) => u.atendente && u.ativo && eu.perfil !== "filial");
   const vemDoCadastro = !!veiculo?.filial_id && form.filial_id === veiculo.filial_id;
   return (
     <Modal nome="Nova Ordem de Serviço" aoFechar={aoFechar} largura={880}

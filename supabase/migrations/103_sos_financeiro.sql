@@ -5,7 +5,7 @@
 
 -- Perfil "financeiro" (também definido na 101 para instalações novas).
 alter table public.sos_usuarios drop constraint if exists sos_usuarios_perfil_check;
-alter table public.sos_usuarios add constraint sos_usuarios_perfil_check check (perfil in ('supervisor','equipe','filial','financeiro'));
+alter table public.sos_usuarios add constraint sos_usuarios_perfil_check check (perfil in ('supervisor','adm','equipe','filial','financeiro'));
 
 create or replace function public.sos_financeiro() returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce(public.sos_perfil() in ('supervisor','financeiro'), false); $$;
@@ -78,7 +78,7 @@ create or replace function public.sos_pagamento_antes_alterar() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare eu public.sos_usuarios := public.sos_eu(); v_custo text;
 begin
-  if not coalesce(eu.perfil in ('supervisor','financeiro'), false) then raise exception 'Só o supervisor ou o financeiro decidem pagamentos.'; end if;
+  if not public.sos_financeiro() then raise exception 'Só o supervisor ou o financeiro decidem pagamentos.'; end if;
   if (to_jsonb(new) - array['status','decidido_por','decidido_em','motivo','pago_em','custo_id'])
      is distinct from (to_jsonb(old) - array['status','decidido_por','decidido_em','motivo','pago_em','custo_id']) then
     raise exception 'Os dados da solicitação não podem ser alterados; recuse e peça uma nova.';

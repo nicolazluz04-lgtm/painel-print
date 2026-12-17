@@ -40,6 +40,7 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     u("us-julia", "Júlia", "equipe", "#db2777", true),
     u("us-filial-sp", "Filial São Paulo", "filial", "#64748b", false, "fi-sao-paulo"),
     u("us-joao", "João (Financeiro)", "financeiro", "#475569", false),
+    u("us-adm", "Administrador", "adm", "#334155", false),
   ];
   const atendentes = usuarios.filter((x) => x.atendente);
 

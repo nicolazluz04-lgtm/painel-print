@@ -453,8 +453,7 @@ await fin.goto(URL);
 await preencherLogin(fin, "joao", "sos12345");
 await fin.locator(".pg-card").first().waitFor();
 assert.match(await fin.locator("h1").innerText(), /Financeiro/);
-assert.equal(await fin.locator('a[href="#/cadastros"]').count(), 0);
-assert.equal(await fin.getByRole("button", { name: /Abrir O.S./ }).count(), 0);
+assert.equal(await fin.locator('a[href="#/cadastros"]').count(), 1, "financeiro vê os cadastros");
 const pendFin = await fin.locator(".pg-card").count();
 assert.match(await fin.locator(".quem").innerText(), /João \(Financeiro\)/);
 await fin.locator(".pg-card").first().getByRole("button", { name: /Confirmar pagamento/ }).click();
@@ -469,26 +468,47 @@ if (await vPago.count()) await vPago.fill("500,00");
 await mFin.getByRole("button", { name: /✓ Confirmar pagamento/ }).click();
 await mFin.waitFor({ state: "detached" });
 assert.equal(await fin.locator(".pg-card").count(), pendFin - 1);
-ok(`analista financeiro (João): entra direto no Financeiro (${pendFin} pendentes); sem comprovante e NF fica pendente; com os dois confirma; sem cadastros nem novo chamado`);
+ok(`analista financeiro (João): entra direto no Financeiro (${pendFin} pendentes); sem comprovante e NF fica pendente; com os dois confirma; vê também os cadastros`);
 
 // ── Equipe SOS (Carlos) ──
 const e = await novaPagina();
 await e.goto(URL);
 await entrar(e, "carlos");
-const visiveis = await e.locator(".grade-cards .card-veiculo").evaluateAll((els) => els.map((x) => getComputedStyle(x).borderTopColor));
-assert.ok(visiveis.every((c) => c === "rgb(37, 99, 235)" || c === "rgb(148, 163, 184)"), "equipe vê só os seus e os sem responsável");
-assert.equal(await e.locator('a[href="#/cadastros"]').count(), 0);
+await e.locator(".grade-cards .card-veiculo").first().waitFor();
+const cores = await e.locator(".grade-cards .card-veiculo").evaluateAll((els) => new Set(els.map((x) => getComputedStyle(x).borderTopColor)).size);
+assert.ok(cores > 2, "atendente técnico vê os chamados de todos os atendentes");
+// cadastros: inclui e altera, mas não exclui; usuários e senhas só o gestor
+await e.goto(URL + "#/cadastros/veiculos");
+await e.locator(".tabela tbody tr").first().click();
+await e.locator(".modal").waitFor();
+assert.equal(await e.locator(".modal").getByRole("button", { name: "Excluir" }).count(), 0, "atendente não exclui");
+await e.keyboard.press("Escape");
+await e.goto(URL + "#/cadastros/usuarios");
+assert.equal(await e.getByRole("button", { name: /\+ Novo/ }).count(), 0, "atendente não cria acessos");
 await e.goto(URL + "#/configuracoes");
-assert.match(await e.locator(".vazio").innerText(), /não tem acesso/);
-// assume um chamado sem responsável
+assert.equal(await e.locator(".vazio", { hasText: "não tem acesso" }).count(), 0, "atendente edita configurações");
+// atende um chamado de outro atendente
 await e.goto(URL + "#/dashboard");
-await e.locator(".chip-atendente", { hasText: "Sem responsável" }).click();
+await e.locator(".chip-atendente", { hasText: "Marcos" }).click();
 await e.locator(".card-veiculo").first().click();
-await e.getByRole("button", { name: "Assumir chamado" }).click();
-await e.locator(".etiqueta.resp", { hasText: "Carlos" }).waitFor();
+await e.getByRole("button", { name: /ADICIONAR ATUALIZAÇÃO/ }).click();
+assert.ok((await e.locator(".tipos-atualizacao button").count()) > 1, "atendente registra andamento em chamado de outro");
+await e.keyboard.press("Escape");
 await e.getByRole("button", { name: /Enviar minha localização/ }).click();
 await e.locator(".aviso-ok", { hasText: "Localização" }).waitFor();
-ok("equipe: vê só os seus + sem responsável, sem cadastros/config, assume chamado e envia localização");
+ok("atendente técnico: vê todos os chamados, atualiza chamado de outro, edita cadastros e configurações, mas não exclui nem cria acessos");
+
+// ── Administrador ──
+const ad = await novaPagina();
+await ad.goto(URL);
+await entrar(ad, "adm");
+await ad.goto(URL + "#/cadastros/veiculos");
+await ad.locator(".tabela tbody tr").first().click();
+await ad.locator(".modal").getByRole("button", { name: "Excluir" }).waitFor();
+await ad.keyboard.press("Escape");
+await ad.goto(URL + "#/cadastros/usuarios");
+await ad.getByRole("button", { name: /\+ Novo/ }).waitFor();
+ok("administrador: exclui cadastros e define acessos, como o supervisor");
 
 // ── Filial ──
 const f = await novaPagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

@@ -15,7 +15,6 @@ const MENU: { tela: Tela; nome: string; icone: string }[] = [
   { tela: "mapa", nome: "Mapa operacional", icone: "⌖" },
   { tela: "chamados", nome: "Chamados SOS", icone: "☰" },
   { tela: "financeiro", nome: "Financeiro", icone: "$" },
-  { tela: "frota", nome: "Frota", icone: "⛟" },
   { tela: "relatorios", nome: "Custos e relatórios", icone: "▤" },
   { tela: "cadastros", nome: "Cadastros", icone: "⚙" },
   { tela: "notificacoes", nome: "WhatsApp e notificações", icone: "✉" },

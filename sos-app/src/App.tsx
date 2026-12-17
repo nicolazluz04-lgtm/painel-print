@@ -13,7 +13,6 @@ import { Mapa } from "./pages/Mapa";
 import { Chamados } from "./pages/Chamados";
 import { NovoChamadoPagina } from "./pages/NovoChamado";
 import { ChamadoDetalhe } from "./pages/ChamadoDetalhe";
-import { Frota } from "./pages/Frota";
 import { Financeiro } from "./pages/Financeiro";
 import { Cadastros } from "./pages/Cadastros";
 import { Relatorios } from "./pages/Relatorios";
@@ -67,7 +66,6 @@ function Telas() {
     case "dashboard": pagina = <Dashboard />; break;
     case "mapa": pagina = <Mapa />; break;
     case "chamados": pagina = p1 === "novo" ? <NovoChamadoPagina /> : p1 ? <ChamadoDetalhe id={p1} /> : <Chamados />; break;
-    case "frota": pagina = <Frota />; break;
     case "financeiro": pagina = <Financeiro />; break;
     case "cadastros": pagina = <Cadastros tipo={p1} id={p2} />; break;
     case "relatorios": pagina = <Relatorios />; break;

@@ -27,8 +27,8 @@ export function Medidor({ valor, tom = "bom", rotulo }: { valor: number; tom?: "
         return <line key={k} x1={cx + r1 * Math.cos(an)} y1={cy + r1 * Math.sin(an)} x2={cx + r2 * Math.cos(an)} y2={cy + r2 * Math.sin(an)} stroke={k / 20 <= v ? cor : "rgba(148,163,184,.35)"} strokeWidth={k % 5 === 0 ? 1.2 : 0.7} />;
       })}
       <path d={arco} fill="none" stroke={trilho} strokeWidth={7} strokeLinecap="round" />
-      <path d={arco} fill="none" stroke={cor} strokeWidth={7} strokeLinecap="round" strokeDasharray={`${v * comp} ${comp}`} style={{ filter: `drop-shadow(0 0 3px ${cor})` }} />
-      <circle cx={cx + r * Math.cos(Math.PI + v * Math.PI)} cy={cy + r * Math.sin(Math.PI + v * Math.PI)} r={4.2} fill="#fff" style={{ filter: `drop-shadow(0 0 4px ${cor})` }} />
+      <path d={arco} fill="none" stroke={cor} strokeWidth={7} strokeLinecap="round" strokeDasharray={`${v * comp} ${comp}`} />
+      <circle cx={cx + r * Math.cos(Math.PI + v * Math.PI)} cy={cy + r * Math.sin(Math.PI + v * Math.PI)} r={4.2} fill="#fff" />
     </svg>
   );
 }
@@ -54,9 +54,8 @@ export function Rosca({ fatias, centro, rotuloCentro, formato = String }: { fati
       <svg viewBox="0 0 120 120" role="img" aria-label={fatias.map((f) => `${f.nome}: ${formato(f.valor)}`).join(", ")} onMouseLeave={() => setAtivo(null)}>
         {segs.map((s) => (
           <path key={s.f.id} d={s.d} fill={s.cor} opacity={ativo == null || ativo === s.i ? 1 : 0.3} onMouseEnter={() => setAtivo(s.i)}
-            style={{ transition: "opacity .15s, filter .15s", filter: ativo === s.i ? `drop-shadow(0 0 6px ${s.cor})` : `drop-shadow(0 0 2px ${s.cor}88)` }} />
+            />
         ))}
-        <circle cx={c} cy={c} r={r - 5} fill="none" stroke="rgba(51,140,237,.35)" strokeWidth={0.6} strokeDasharray="1.5 2.5" className="graf-anel-gira" />
         <text x={c} y={c - 2} textAnchor="middle" className="graf-centro-valor">{sel ? formato(sel.valor) : centro}</text>
         <text x={c} y={c + 11} textAnchor="middle" className="graf-centro-rotulo">{sel ? `${Math.round((sel.valor / total) * 100)}%` : rotuloCentro}</text>
       </svg>
@@ -153,7 +152,7 @@ export function Area({ pontos, nome, min = 0 }: { pontos: { rotulo: string; valo
           <g key={t}><line x1={ESQ} x2={larg} y1={y(v)} y2={y(v)} className="graf-grade" /><text x={ESQ - 4} y={y(v) + 3} textAnchor="end" className="graf-eixo">{pct(v)}</text></g>); })}
         <path d={`${linha} L ${x(pontos.length - 1)} ${BASE} L ${x(0)} ${BASE} Z`} fill="url(#grad-disp)" />
         <defs><linearGradient id="grad-disp" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={VERDE} stopOpacity=".35" /><stop offset="1" stopColor={VERDE} stopOpacity=".02" /></linearGradient></defs>
-        <path d={linha} fill="none" stroke={VERDE} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" className="graf-neon" />
+        <path d={linha} fill="none" stroke={VERDE} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         {pontos.map((p, i) => i % marcas === 0 && <text key={i} x={x(i)} y={ALT - 4} textAnchor="middle" className="graf-eixo">{p.rotulo}</text>)}
         {ativo != null && <line x1={x(ativo)} x2={x(ativo)} y1={10} y2={BASE} stroke="#7dffa0" strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
       </svg>

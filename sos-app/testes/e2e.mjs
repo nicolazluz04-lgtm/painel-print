@@ -355,15 +355,13 @@ const tam = (await fs.promises.stat(await xlsx.path())).size;
 assert.ok(tam > 3000, "excel com conteúdo");
 ok(`relatórios: abas e exportação Excel (${tam} bytes) e PDF`);
 await foto(p, "08-relatorios");
-await p.goto(URL + "#/frota");
-assert.equal(await p.locator(".tipo-frota").count(), 8);
-await foto(p, "09-frota");
+assert.equal(await p.locator('a[href="#/frota"]').count(), 0, "sem botão Frota no menu");
 await p.goto(URL + "#/auditoria");
 assert.ok(await p.locator("td", { hasText: "Ana (Supervisora)" }).count() > 5);
 await p.goto(URL + "#/notificacoes");
 assert.match(await p.locator(".tabela").innerText(), /NÃO ENVIADA/);
 assert.doesNotMatch(await p.locator(".tabela").innerText(), /Enviada\b/);
-ok("frota (8 desenhos), auditoria e notificações (nenhuma marcada como enviada)");
+ok("sem aba Frota; auditoria e notificações (nenhuma marcada como enviada)");
 await foto(p, "10-notificacoes");
 
 // ── Supervisor define a senha de cada pessoa ──

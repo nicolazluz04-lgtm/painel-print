@@ -5,6 +5,7 @@ import { irPara } from "../lib/rota";
 import { Bolinha } from "./ui";
 import { AssistenteIA } from "./OrbeIA";
 import { LogoPrint } from "./LogoPrint";
+import { JanelaNovoChamado } from "./JanelaNovoChamado";
 import { NOME_TEMA, PROXIMO_TEMA, useTema } from "../lib/tema";
 
 const CHAVE_GAVETA = "sos-gaveta";
@@ -22,10 +23,13 @@ const MENU: { tela: Tela; nome: string; icone: string }[] = [
   { tela: "configuracoes", nome: "Configurações", icone: "⚒" },
 ];
 
-export function Layout({ tela, children }: { tela: string; children: ReactNode }) {
+export function Layout({ tela, children, novaOS = false }: { tela: string; children: ReactNode; novaOS?: boolean }) {
   const { eu, arm, sair, avisos, dados } = useSOS();
   const pendentesFin = podeDecidirPagamento(eu) ? dados.pagamentos.filter((p) => p.status === "pendente" || p.status === "aprovado").length : 0;
   const [aberto, setAberto] = useState(false);
+  const [janelaOS, setJanelaOS] = useState(false);
+  const paramsOS = new URLSearchParams(location.hash.split("?")[1] ?? "");
+  const fecharOS = () => { setJanelaOS(false); if (novaOS) irPara("chamados"); };
   const [gavetaFechada, setGavetaFechada] = useState(() => { try { return localStorage.getItem(CHAVE_GAVETA) === "fechada"; } catch { return false; } });
   const { modo, efetivo, alternar } = useTema();
   const alternarGaveta = () => {
@@ -35,7 +39,6 @@ export function Layout({ tela, children }: { tela: string; children: ReactNode }
     try { localStorage.setItem(CHAVE_GAVETA, nova ? "fechada" : "aberta"); } catch { /* ignora */ }
   };
   const menuVisivel = ehCelular() ? aberto : !gavetaFechada;
-  const ir = (t: string) => { irPara(t); setAberto(false); };
   return (
     <div className={`app${aberto ? " menu-aberto" : ""}${gavetaFechada ? " gaveta-fechada" : ""}`}>
       <aside className="lateral" id="menu-lateral" aria-label="Menu principal">
@@ -70,11 +73,12 @@ export function Layout({ tela, children }: { tela: string; children: ReactNode }
               <span className={`tema-astro ${efetivo}`} aria-hidden />
               <span className="tema-txt">{modo === "auto" ? `Auto · ${efetivo === "dia" ? "Dia" : "Noite"}` : NOME_TEMA[modo]}</span>
             </button>
-            {podeAbrirChamado(eu, eu.filial_id) && <button className="btn btn-pri" onClick={() => ir("chamados/novo")}>+ Novo chamado</button>}
+            {podeAbrirChamado(eu, eu.filial_id) && <button className="btn btn-pri" onClick={() => setJanelaOS(true)}>+ Abrir O.S.</button>}
           </div>
         </header>
         <main className="conteudo">{children}</main>
       </div>
+      {(janelaOS || novaOS) && podeAbrirChamado(eu, eu.filial_id) && <JanelaNovoChamado aoFechar={fecharOS} placaInicial={novaOS ? paramsOS.get("placa") ?? "" : ""} descricaoInicial={novaOS ? paramsOS.get("descricao") ?? "" : ""} />}
       <div className="avisos" aria-live="polite">
         {avisos.slice(-3).map((a) => <div key={a.id} className={`aviso aviso-${a.tipo}`}>{a.texto}</div>)}
       </div>

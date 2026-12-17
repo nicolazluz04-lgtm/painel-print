@@ -1,6 +1,7 @@
 // Card compacto do veículo em atendimento (item 4).
 // Contorno inteiro = cor do atendente responsável. Alerta = selo próprio (cor e forma diferentes) no topo
 // e faixa no rodapé, para nunca se confundir com a cor do atendente.
+import { NOME_CARGA } from "../domain/tipos";
 import { formatarDuracao } from "../domain/alertas";
 import { nomeEtapa } from "../domain/regras";
 import { km } from "../lib/formato";
@@ -40,8 +41,9 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
         <span className="cv-desenho" title={v.tipoVeiculo?.nome}><VehicleIcon desenho={v.tipoVeiculo?.desenho} largura={58} titulo={v.tipoVeiculo?.nome} /></span>
         <dl className="cv-dados">
           <div><dt>OS</dt><dd>#{c.numero}</dd></div>
-          <div><dt>Filial</dt><dd title={v.filial?.nome}>{v.filial?.cidade || v.filial?.nome || "—"}</dd></div>
+          <div><dt>Filial</dt><dd title={v.filial?.nome}>{v.filial?.nome || "—"}</dd></div>
           <div><dt>KM</dt><dd>{km(c.km)}</dd></div>
+          <div><dt>Carga</dt><dd>{c.carga ? <span className={`tag-carga ${c.carga}`}>{NOME_CARGA[c.carga]}</span> : "—"}</dd></div>
         </dl>
       </div>
       <dl className="cv-linhas">

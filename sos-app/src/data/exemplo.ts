@@ -3,6 +3,7 @@
 // (aparecem marcadas como fictícias no mapa). Nenhum destes dados vai para o banco real.
 import { CONFIG_PADRAO, type Atualizacao, type Chamado, type Custo, type Dados, type Desenho, type Etapa, type Pagamento, type Posicao, type Usuario, type Veiculo } from "../domain/tipos";
 import { aplicarAtualizacao, type NovaAtualizacao } from "../domain/regras";
+import { FILIAIS_PRINT } from "../domain/filiais";
 
 /** Gerador pseudoaleatório com semente: os dados de exemplo saem sempre iguais. */
 function rng(seed: number) { return () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296); }
@@ -26,13 +27,7 @@ export function dadosDeExemplo(agora = new Date()): Dados {
   const t0 = agora.getTime();
   const minAtras = (m: number) => new Date(t0 - m * 60_000).toISOString();
 
-  const filiais = [
-    { id: "fi-cps", nome: "Filial Campinas (exemplo)", cidade: "Campinas", uf: "SP", telefone: "(19) 0000-0001", lat: -22.9056, lng: -47.0608, ativo: true },
-    { id: "fi-sp", nome: "Filial São Paulo (exemplo)", cidade: "São Paulo", uf: "SP", telefone: "(11) 0000-0002", lat: -23.5505, lng: -46.6333, ativo: true },
-    { id: "fi-cwb", nome: "Filial Curitiba (exemplo)", cidade: "Curitiba", uf: "PR", telefone: "(41) 0000-0003", lat: -25.4284, lng: -49.2733, ativo: true },
-    { id: "fi-bh", nome: "Filial Belo Horizonte (exemplo)", cidade: "Belo Horizonte", uf: "MG", telefone: "(31) 0000-0004", lat: -19.9167, lng: -43.9345, ativo: true },
-    { id: "fi-rp", nome: "Filial Ribeirão Preto (exemplo)", cidade: "Ribeirão Preto", uf: "SP", telefone: "(16) 0000-0005", lat: -21.1775, lng: -47.8103, ativo: true },
-  ];
+  const filiais = FILIAIS_PRINT.map((f) => ({ ...f }));
 
   const u = (id: string, nome: string, perfil: Usuario["perfil"], cor: string, atendente: boolean, filial_id: string | null = null): Usuario =>
     ({ id, nome, login: id.replace("us-", ""), email: `${id.replace("us-", "")}@exemplo.invalid`, perfil, cor, atendente, filial_id, telefone: "", ativo: true });
@@ -43,7 +38,7 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     u("us-andre", "André", "equipe", "#7c3aed", true),
     u("us-ricardo", "Ricardo", "equipe", "#ea580c", true),
     u("us-julia", "Júlia", "equipe", "#db2777", true),
-    u("us-filial-cps", "Filial Campinas", "filial", "#64748b", false, "fi-cps"),
+    u("us-filial-sp", "Filial São Paulo", "filial", "#64748b", false, "fi-sao-paulo"),
     u("us-bianca", "Bianca (Financeiro)", "financeiro", "#475569", false),
   ];
   const atendentes = usuarios.filter((x) => x.atendente);
@@ -79,6 +74,10 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     });
   }
 
+  const nomeModelo = (v: Veiculo) => {
+    const m = modelos.find((x) => x.id === v.modelo_id);
+    return [marcas.find((x) => x.id === m?.marca_id)?.nome, m?.nome].filter(Boolean).join(" ");
+  };
   const chamados: Chamado[] = [];
   const atualizacoes: Atualizacao[] = [];
   const posicoes: Posicao[] = [];
@@ -118,9 +117,9 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     const resp = temResp ? atendentes[i % atendentes.length] : null;
     let c: Chamado = {
       id: `ch-${i + 1}`, numero: 1001 + i, veiculo_id: v.id, placa: v.placa, filial_id: v.filial_id, motorista_nome: mot.nome,
-      motorista_telefone: mot.telefone, tipo_veiculo_id: v.tipo_veiculo_id, km: v.km, local_descricao: pick(locais), lat: +lat.toFixed(4), lng: +lng.toFixed(4),
+      motorista_telefone: mot.telefone, tipo_veiculo_id: v.tipo_veiculo_id, km: v.km, modelo: nomeModelo(v), carga: i % 3 === 1 ? "vazio" : "carregado", local_descricao: pick(locais), lat: +lat.toFixed(4), lng: +lng.toFixed(4),
       tipo_ocorrencia_id: ocorr[i % ocorr.length], descricao: problemas[i % problemas.length], aberto_em: minAtras(abertoHa),
-      aberto_por: i % 3 === 0 ? "us-filial-cps" : "us-ana", atendente_id: null, prioridade: (["media", "alta", "urgente", "baixa"] as const)[i % 4],
+      aberto_por: i % 3 === 0 ? "us-filial-sp" : "us-ana", atendente_id: null, prioridade: (["media", "alta", "urgente", "baixa"] as const)[i % 4],
       etapa: "aberto", ultima_valida_em: minAtras(abertoHa), espera_ate: null, espera_motivo: null, liberado_em: null, encerrado_em: null, demo: true,
     };
     atualizacoes.push({ id: `at-${i + 1}-0`, chamado_id: c.id, tipo: "etapa", etapa: "aberto", descricao: `Chamado aberto: ${c.descricao}`, usuario_id: c.aberto_por,
@@ -189,7 +188,7 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     const id = `ch-h${k + 1}`;
     chamados.push({
       id, numero: 901 + k, veiculo_id: v.id, placa: v.placa, filial_id: v.filial_id, motorista_nome: mot.nome, motorista_telefone: mot.telefone,
-      tipo_veiculo_id: v.tipo_veiculo_id, km: v.km, local_descricao: pick(locais), lat: null, lng: null, tipo_ocorrencia_id: ocorr[h.oc],
+      tipo_veiculo_id: v.tipo_veiculo_id, km: v.km, modelo: nomeModelo(v), carga: k % 2 ? "vazio" : "carregado", local_descricao: pick(locais), lat: null, lng: null, tipo_ocorrencia_id: ocorr[h.oc],
       descricao: problemas[(h.oc * 3 + k) % problemas.length], aberto_em: aberto, aberto_por: "us-ana", atendente_id: resp.id, prioridade: "media",
       etapa: "encerrado", ultima_valida_em: encerrado, espera_ate: null, espera_motivo: null, liberado_em: liberado, encerrado_em: encerrado, demo: true,
     });
@@ -207,7 +206,7 @@ export function dadosDeExemplo(agora = new Date()): Dados {
 
   // Reincidência: alguns veículos com reportes anteriores.
   const reportes = [0, 0, 3, 5, 5, 5].map((vi, k) => ({
-    id: `re-${k + 1}`, veiculo_id: veiculos[vi].id, placa: veiculos[vi].placa, usuario_id: "us-filial-cps", usuario_nome: "Filial Campinas",
+    id: `re-${k + 1}`, veiculo_id: veiculos[vi].id, placa: veiculos[vi].placa, usuario_id: "us-filial-sp", usuario_nome: "Filial São Paulo",
     criado_em: minAtras(60 * 24 * (5 + k * 7)), tipo_ocorrencia_id: ocorr[k % ocorr.length], descricao: `Reporte anterior (exemplo): ${problemas[(k + 3) % problemas.length]}`,
     campos: [{ nome: "Ponto de parada", valor: "Posto de exemplo" }], chamado_id: null,
   }));

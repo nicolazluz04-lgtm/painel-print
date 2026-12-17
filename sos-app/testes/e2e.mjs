@@ -108,7 +108,7 @@ assert.match(await modalRep.locator(".rr-lista li").first().innerText(), /Ana[\s
 await foto(p, "02c-reporte-card-salvo");
 await modalRep.getByRole("button", { name: "Fechar" }).last().click();
 assert.ok(await p.locator(`.card-veiculo[data-placa="${placaRep}"] .cv-qtd`).count(), "card mostra contador de reportes");
-const salvoRep = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v2")).reportes.find((r) => r.descricao.includes("eixo traseiro")));
+const salvoRep = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v3")).reportes.find((r) => r.descricao.includes("eixo traseiro")));
 assert.equal(salvoRep.usuario_nome.split(" ")[0], "Ana");
 assert.equal(salvoRep.placa, placaRep);
 ok(`reporte pelo card: pop-up grava texto com nome (${salvoRep.usuario_nome}) e data na placa ${placaRep}`);
@@ -130,26 +130,47 @@ await p.locator(".painel-mapa").getByRole("button", { name: /Abrir atendimento c
 await p.locator(".linha-tempo").waitFor();
 ok("painel do mapa abre o atendimento completo");
 
-// novo chamado
-await p.getByRole("button", { name: "+ Novo chamado" }).click();
-await p.getByLabel("Placa *").fill("TST1A23");
-await p.getByLabel("Filial *").selectOption({ label: "Filial Campinas (exemplo)" });
-await p.getByLabel("Tipo de veículo").selectOption({ label: "Cavalo mecânico" });
-await p.getByLabel("Tipo de ocorrência *").selectOption({ label: "Pneu/borracharia" });
-await p.getByLabel("Descrição do problema *").fill("Pneu traseiro estourado (teste automático)");
-await p.getByLabel("Nome").first().fill("Motorista Teste");
-await p.getByRole("button", { name: /Usar a localização/ }).click();
+// abertura de O.S. em janela: placa → Sascar (na demonstração, o cadastro fictício), carregado/vazio, 14 filiais fixas
+await p.getByRole("button", { name: "+ Abrir O.S." }).click();
+const janela = p.locator(".modal", { hasText: "Abrir O.S." });
+await janela.waitFor();
+assert.equal(await janela.locator(".os-filial").count(), 14, "14 filiais fixas");
+assert.match(await janela.locator(".os-filiais").innerText(), /Belém[\s\S]*Vitória da Conquista/);
+const placaDemo = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v3")).veiculos[30].placa);
+await janela.getByLabel("Placa *").fill(placaDemo);
+await janela.locator(".os-sascar.ok").waitFor();
+assert.match(await janela.locator(".os-sascar").innerText(), /Demonstração/);
+assert.ok((await janela.getByLabel("Modelo").inputValue()).length > 2, "modelo preenchido pela consulta");
+assert.ok(Number(await janela.getByLabel("Quilometragem").inputValue()) > 0, "KM preenchido pela consulta");
+await foto(p, "04a-abrir-os-sascar");
+await janela.getByLabel("Placa *").fill("TST1A23");
+await janela.locator(".os-sascar.ok", { hasText: "não encontrada" }).waitFor();
+assert.equal(await janela.getByLabel("Modelo").inputValue(), "", "placa nova limpa o modelo anterior");
+await janela.getByLabel("Modelo").fill("Volvo FH 540");
+await janela.getByLabel("Quilometragem").fill("512345");
+await p.getByRole("button", { name: "Abrir O.S.", exact: true }).click();
+assert.match(await janela.locator(".erro-texto").innerText(), /carregado ou vazio/);
+await janela.getByRole("radio", { name: "Carregado" }).click();
+assert.equal(await janela.locator('.os-filial[aria-checked="true"]').count(), 1, "filial vem do cadastro do veículo");
+await janela.getByRole("radio", { name: /Recife/ }).click();
+await janela.getByLabel("Tipo de veículo").selectOption({ label: "Cavalo mecânico" });
+await janela.getByLabel("Tipo de ocorrência *").selectOption({ label: "Pneu/borracharia" });
+await janela.getByLabel("Descrição do problema *").fill("Pneu traseiro estourado (teste automático)");
+await janela.getByLabel("Motorista", { exact: true }).fill("Motorista Teste");
+await janela.getByRole("button", { name: /Usar a localização/ }).click();
 await p.waitForFunction(() => document.querySelector('input[placeholder="-23.5505"]')?.value);
-await p.locator('input[type=file]').setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a", "hex") });
-await foto(p, "04-novo-chamado", true);
-await p.getByRole("button", { name: "Abrir chamado" }).click();
+await janela.locator('input[type=file]').setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a", "hex") });
+await foto(p, "04-novo-chamado");
+await p.getByRole("button", { name: "Abrir O.S.", exact: true }).click();
 await p.locator(".detalhe-topo").waitFor();
 const titulo = await p.locator(".detalhe-topo h1").innerText();
 assert.match(titulo, /TST-1A23/);
 assert.match(titulo, /#1023/);
 assert.match(await p.locator(".linha-tempo").innerText(), /Chamado aberto/);
+const dadosOS = await p.locator(".bloco", { hasText: "Dados do chamado" }).innerText();
+assert.match(dadosOS, /Volvo FH 540/); assert.match(dadosOS, /Carregado/); assert.match(dadosOS, /512\.345 km/); assert.match(dadosOS, /Recife/);
 assert.match(await p.locator(".bloco", { hasText: "Fotos e documentos" }).innerText(), /foto\.png/);
-ok("novo chamado #1023 com número automático, localização do aparelho e anexo");
+ok("abertura de O.S. em janela: consulta da placa (modelo e KM), carregado/vazio obrigatório, 14 filiais fixas, #1023 com localização e anexo");
 
 // atribuir responsável → contorno muda de cor
 const cor0 = await p.locator(".detalhe-topo").evaluate((e) => getComputedStyle(e).borderTopColor);
@@ -291,9 +312,9 @@ await mPag.getByRole("button", { name: /OK, foi pago/ }).click();
 await p.locator(".abas button", { hasText: "Pagos" }).click();
 await p.locator(".pg-card", { hasText: "Guincho Teste E2E" }).locator(".pg-status", { hasText: "Pago" }).waitFor();
 await p.locator(".pg-card", { hasText: "Guincho Teste E2E" }).locator(".pg-carimbo", { hasText: "PAGO" }).waitFor();
-const obsPg = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v2")).atualizacoes.find((a) => a.tipo === "observacao" && a.descricao.includes("confirmado: Guincho Teste E2E")));
+const obsPg = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v3")).atualizacoes.find((a) => a.tipo === "observacao" && a.descricao.includes("confirmado: Guincho Teste E2E")));
 assert.ok(obsPg && obsPg.usuario_nome.startsWith("Ana"), "pagamento na linha do tempo");
-const custoPg = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v2")).custos.find((c) => c.fornecedor === "Guincho Teste E2E"));
+const custoPg = await p.evaluate(() => JSON.parse(localStorage.getItem("gestao-sos-demo-v3")).custos.find((c) => c.fornecedor === "Guincho Teste E2E"));
 assert.equal(custoPg.valor, 1234.56);
 ok(`financeiro: ${placaFase} liberado no card, pagamento solicitado (PIX, PC-777), aparece com dados do carro/O.S., recusa exige motivo, pago vira custo`);
 
@@ -388,7 +409,7 @@ await preencherLogin(fin, "bianca", "sos12345");
 await fin.locator(".pg-card").first().waitFor();
 assert.match(await fin.locator("h1").innerText(), /Financeiro/);
 assert.equal(await fin.locator('a[href="#/cadastros"]').count(), 0);
-assert.equal(await fin.getByRole("button", { name: /Novo chamado/ }).count(), 0);
+assert.equal(await fin.getByRole("button", { name: /Abrir O.S./ }).count(), 0);
 const pendFin = await fin.locator(".pg-card").count();
 await fin.locator(".pg-card").first().getByRole("button", { name: "✓ Aprovar" }).click();
 await fin.locator(".modal").getByRole("button", { name: "Aprovar" }).click();
@@ -418,9 +439,9 @@ ok("equipe: vê só os seus + sem responsável, sem cadastros/config, assume cha
 // ── Filial ──
 const f = await novaPagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await f.goto(URL);
-await entrar(f, "filial-cps");
-const cidades = await f.locator(".card-veiculo dd[title]").evaluateAll((els) => els.map((x) => x.getAttribute("title")).filter((t) => /Filial/.test(t)));
-assert.ok(cidades.length && cidades.every((c) => c === "Filial Campinas (exemplo)"), "filial vê só a sua");
+await entrar(f, "filial-sp");
+const cidades = await f.locator(".card-veiculo .cv-dados > div").evaluateAll((els) => els.filter((d) => d.querySelector("dt")?.textContent === "Filial").map((d) => d.querySelector("dd").textContent));
+assert.ok(cidades.length && cidades.every((c) => c === "São Paulo"), "filial vê só a sua: " + cidades.join(","));
 await foto(f, "11-celular-dashboard");
 await f.locator(".card-veiculo").first().click();
 await f.getByRole("button", { name: /ADICIONAR ATUALIZAÇÃO/ }).click();

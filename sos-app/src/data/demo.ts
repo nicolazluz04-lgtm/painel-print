@@ -7,7 +7,7 @@ import { CONFIG_PADRAO } from "../domain/tipos";
 import { novoId, type Armazenamento, type NovoChamado } from "./armazenamento";
 import { dadosDeExemplo } from "./exemplo";
 
-const CHAVE = "gestao-sos-demo-v2";
+const CHAVE = "gestao-sos-demo-v3";
 
 export function lerDemo(): Dados {
   try {

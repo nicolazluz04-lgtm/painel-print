@@ -11,7 +11,6 @@ import { Login } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
 import { Mapa } from "./pages/Mapa";
 import { Chamados } from "./pages/Chamados";
-import { NovoChamadoPagina } from "./pages/NovoChamado";
 import { ChamadoDetalhe } from "./pages/ChamadoDetalhe";
 import { Financeiro } from "./pages/Financeiro";
 import { Cadastros } from "./pages/Cadastros";
@@ -65,7 +64,7 @@ function Telas() {
   else switch (tela) {
     case "dashboard": pagina = <Dashboard />; break;
     case "mapa": pagina = <Mapa />; break;
-    case "chamados": pagina = p1 === "novo" ? <NovoChamadoPagina /> : p1 ? <ChamadoDetalhe id={p1} /> : <Chamados />; break;
+    case "chamados": pagina = p1 && p1 !== "novo" ? <ChamadoDetalhe id={p1} /> : <Chamados />; break;
     case "financeiro": pagina = <Financeiro />; break;
     case "cadastros": pagina = <Cadastros tipo={p1} id={p2} />; break;
     case "relatorios": pagina = <Relatorios />; break;
@@ -74,5 +73,5 @@ function Telas() {
     case "configuracoes": pagina = <Configuracoes />; break;
     default: pagina = <div className="vazio">Tela não encontrada.</div>;
   }
-  return <Layout tela={tela}>{pagina}</Layout>;
+  return <Layout tela={tela} novaOS={permitido && tela === "chamados" && p1 === "novo"}>{pagina}</Layout>;
 }

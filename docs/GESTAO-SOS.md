@@ -6,7 +6,7 @@ preparo para WhatsApp e GPS. É **independente do painel antigo** (Control Tower
 
 - Endereço (depois de publicado): `https://painel-print.vercel.app/sos/`
 - Código: `sos-app/` (React + TypeScript + Vite) → gera `sos/` (site publicado)
-- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql` e `104_sos_login_usuario.sql`
+- Banco: `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql` e `105_sos_abertura_os.sql`
 - Funções: `supabase/functions/sos-usuarios`, `sos-whatsapp`, `sos-gps` (+ `_sos/http.ts`)
 
 ## Arquitetura e decisões
@@ -51,6 +51,20 @@ A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS 
 - No Supabase Auth a conta fica com o e-mail técnico `<usuário>@usuarios.gestao-sos.local`, que nunca recebe mensagens; o e-mail real é opcional, só para contato. Contas antigas por e-mail continuam entrando.
 - A Edge Function `sos-usuarios` cria/atualiza a conta (só o supervisor, conferido no banco). Regras e testes: `104_sos_login_usuario.sql` e `supabase/testes/sos_teste_login.sql`.
 - Na demonstração, os usuários de exemplo (`ana`, `carlos`, `marcos`, `bianca`, `filial-cps`…) entram com a senha inicial `sos12345`; senhas trocadas ficam só naquele navegador.
+
+## Abertura de O.S.
+
+- O botão **+ Abrir O.S.** (barra do topo) abre uma janela, sem sair da tela atual.
+- **Filiais fixas:** as 14 filiais da Print (Belém, Brasília, Campo Grande, Curitiba, Distrito Federal, Feira de Santana, Manaus, Porto Velho, Recife, Salvador, São Paulo, Serra ES, Uberaba, Vitória da Conquista) aparecem como botões. A lista fica em `sos-app/src/domain/filiais.ts`, e a migração 105 as cria no banco. Um usuário de filial só pode escolher a própria.
+- **Carregado / Vazio:** é obrigatório. O banco também recusa um chamado sem essa informação (trigger `sos_chamado_carga`). O dado aparece no card e no detalhe.
+- **Placa → Sascar:** ao digitar uma placa válida, a janela consulta a Edge Function `sos-sascar-veiculo`.
+  - Ela busca o **modelo** em `obterVeiculosJson`/`obterVeiculos` e guarda a lista por 24 h em `sos_sascar_frota`.
+  - Ela busca o **KM** (odômetro da última posição) em `obterPacotePosicaoHistorico`, nas últimas 48 h.
+  - Ela **não** usa `obterPacotePosicoesJSONComPlaca`: essa fila é consumida pelo painel antigo.
+  - As credenciais ficam só no Vault (`sascar_user` / `sascar_password`, lidas por `sascar_creds()`).
+  - O que a pessoa digitar no Modelo ou no KM não é sobrescrito.
+  - Na demonstração, os dados vêm do cadastro fictício, e a tela avisa isso.
+- Pendente de confirmar com a API real: os nomes dos campos de modelo na resposta da Sascar. O código aceita as variações mais comuns (`modelo`, `descricaoModelo`, `marca`…), e os testes estão em `src/lib/sascar-ws.test.ts`.
 
 ## Visual
 
@@ -133,9 +147,9 @@ Para enviar de verdade:
 
 ## Colocar no ar com dados reais
 
-1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql` e `104_sos_login_usuario.sql` no projeto Supabase.
+1. Aplicar `supabase/migrations/101_sos_schema.sql`, `102_sos_storage_cron.sql`, `103_sos_financeiro.sql`, `104_sos_login_usuario.sql` e `105_sos_abertura_os.sql` no projeto Supabase.
 2. Criar o primeiro supervisor: linha em `sos_usuarios` com `login` e `perfil = 'supervisor'` e, no Auth, a conta `<login>@usuarios.gestao-sos.local` com a senha dele (depois disso, ele mesmo cria as senhas dos outros na tela).
-3. `supabase functions deploy sos-usuarios` (para o supervisor criar os acessos pela tela de Usuários).
+3. `supabase functions deploy sos-usuarios` (para o supervisor criar os acessos pela tela de Usuários) e `supabase functions deploy sos-sascar-veiculo` (consulta da placa). Os segredos `sascar_user` e `sascar_password` precisam existir no Vault.
 4. Preencher `sos-app/public/config.js` com a URL e a chave **publishable** do projeto e gerar o site (`npm run build`).
 5. Cadastrar filiais, atendentes (com cores), motoristas, veículos, marcas e modelos.
 

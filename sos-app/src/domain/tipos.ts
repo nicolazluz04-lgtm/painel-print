@@ -57,6 +57,9 @@ export type Etapa = (typeof ETAPAS)[number]["id"] | "cancelado";
 
 export type Prioridade = "baixa" | "media" | "alta" | "urgente";
 
+export type Carga = "carregado" | "vazio";
+export const NOME_CARGA: Record<Carga, string> = { carregado: "Carregado", vazio: "Vazio" };
+
 export interface Chamado {
   id: string;
   numero: number;
@@ -66,7 +69,11 @@ export interface Chamado {
   motorista_nome: string;
   motorista_telefone: string;
   tipo_veiculo_id: string | null;
+  /** Modelo do veículo (vem da Sascar ao digitar a placa, ou digitado). */
+  modelo: string;
   km: number | null;
+  /** Situação da carga na abertura: carregado ou vazio. */
+  carga: Carga | null;
   local_descricao: string;
   lat: number | null;
   lng: number | null;

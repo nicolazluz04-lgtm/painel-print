@@ -9,7 +9,7 @@ import { VehicleIcon } from "../components/VehicleIcon";
 import { formatarDuracao } from "../domain/alertas";
 import { podeAtribuir, podeAtualizarChamado, podeLancarCusto, podeSolicitarPagamento, podeVerChamado } from "../domain/permissoes";
 import { formatarPlaca, nomeEtapa, NOME_SITUACAO, ordemEtapa } from "../domain/regras";
-import { ETAPAS, type Atualizacao, type Chamado } from "../domain/tipos";
+import { ETAPAS, NOME_CARGA, type Atualizacao, type Chamado } from "../domain/tipos";
 import { useSOS } from "../data/store";
 import { data, dataHora, km, moeda } from "../lib/formato";
 import { minhaLocalizacao } from "../lib/geo";
@@ -124,7 +124,9 @@ export function ChamadoDetalhe({ id }: { id: string }) {
             <dl className="dados-lista">
               <dt>Placa</dt><dd className="mono">{formatarPlaca(c.placa)}</dd>
               <dt>Tipo de veículo</dt><dd>{v.tipoVeiculo?.nome ?? "—"}</dd>
+              <dt>Modelo</dt><dd>{c.modelo || "—"}</dd>
               <dt>Quilometragem</dt><dd>{km(c.km)}</dd>
+              <dt>Carga</dt><dd>{c.carga ? <span className={`tag-carga ${c.carga}`}>{NOME_CARGA[c.carga]}</span> : "—"}</dd>
               <dt>Filial</dt><dd>{v.filial?.nome ?? "—"}</dd>
               <dt>Motorista</dt><dd>{c.motorista_nome || "—"} {c.motorista_telefone && <a href={`tel:${c.motorista_telefone.replace(/\D/g, "")}`}>{c.motorista_telefone}</a>}</dd>
               <dt>Ocorrência</dt><dd>{v.ocorrencia?.nome ?? "—"}</dd>

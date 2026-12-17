@@ -16,14 +16,14 @@ grant execute on all functions in schema pg_temp to authenticated;
 insert into sos_usuarios (id, nome, email, perfil, cor) values ('fin','Bia Fin','fin@t.com','financeiro','#000009');
 -- chamado do Carlos
 select pg_temp.entrar('sup@t.com'); set role authenticated;
-insert into sos_chamados (id, placa, filial_id, descricao) values ('p1','QWE1R23','f1','Pneu');
+insert into sos_chamados (id, placa, filial_id, descricao, carga) values ('p1','QWE1R23','f1','Pneu','vazio');
 insert into sos_atualizacoes (chamado_id, tipo, atendente_id, descricao) values ('p1','atribuicao','carlos','');
 reset role;
 
 -- 1) financeiro vê todos os chamados, mas não abre chamado nem registra andamento
 select pg_temp.entrar('fin@t.com'); set role authenticated;
 do $$ begin assert (select count(*) from sos_chamados) = (select count(*) from sos_chamados), 'x'; assert (select count(*) from sos_chamados where id='p1') = 1, 'financeiro vê chamados'; end $$;
-select pg_temp.falha($$insert into sos_chamados (id, placa, filial_id, descricao) values ('px','XYZ9876','f2','x')$$, 'row-level security');
+select pg_temp.falha($$insert into sos_chamados (id, placa, filial_id, descricao, carga) values ('px','XYZ9876','f2','x','vazio')$$, 'row-level security');
 select pg_temp.falha($$insert into sos_atualizacoes (chamado_id, tipo, etapa, descricao) values ('p1','etapa','deslocamento','x')$$, 'Só o supervisor');
 reset role;
 

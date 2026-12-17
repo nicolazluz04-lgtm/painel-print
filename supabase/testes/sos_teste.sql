@@ -24,8 +24,8 @@ grant execute on all functions in schema pg_temp to authenticated;
 
 -- 1) Filial abre chamado da própria filial; número automático; linha do tempo com "aberto"
 select pg_temp.entrar('fil1@t.com'); set role authenticated;
-insert into sos_chamados (id, placa, filial_id, descricao, atendente_id, etapa) values ('c1','abc-1d23','f1','Não dá partida','carlos','execucao');
-select pg_temp.falha($$insert into sos_chamados (id, placa, filial_id, descricao) values ('cx','XYZ9876','f2','x')$$, 'row-level security');
+insert into sos_chamados (id, placa, filial_id, descricao, atendente_id, etapa, carga) values ('c1','abc-1d23','f1','Não dá partida','carlos','execucao','carregado');
+select pg_temp.falha($$insert into sos_chamados (id, placa, filial_id, descricao, carga) values ('cx','XYZ9876','f2','x','vazio')$$, 'row-level security');
 reset role;
 do $$ declare c sos_chamados; begin
   select * into c from sos_chamados where id='c1';

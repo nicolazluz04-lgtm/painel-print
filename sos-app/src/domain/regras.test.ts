@@ -9,7 +9,7 @@ import { montarRelatorio, reincidencias, tempoAtendimentoMin } from "../lib/rela
 const agora = new Date("2026-12-16T15:00:00Z");
 const atras = (min: number) => new Date(agora.getTime() - min * 60000).toISOString();
 const chamado = (p: Partial<Chamado> = {}): Chamado => ({
-  id: "c", numero: 1, veiculo_id: null, placa: "ABC1D23", filial_id: "f1", motorista_nome: "", motorista_telefone: "", tipo_veiculo_id: null, km: null,
+  id: "c", numero: 1, veiculo_id: null, placa: "ABC1D23", filial_id: "f1", motorista_nome: "", motorista_telefone: "", tipo_veiculo_id: null, modelo: "", km: null, carga: null,
   local_descricao: "", lat: null, lng: null, tipo_ocorrencia_id: null, descricao: "x", aberto_em: atras(200), aberto_por: null, atendente_id: "carlos",
   prioridade: "media", etapa: "execucao", ultima_valida_em: atras(10), espera_ate: null, espera_motivo: null, liberado_em: null, encerrado_em: null, ...p,
 });
@@ -237,5 +237,25 @@ describe("indicadores do dashboard", () => {
     expect(i.chamadosPeriodo).toBeGreaterThan(40);
     expect(i.repetibilidade).toBeGreaterThan(0);
     expect(i.consultores[0].valor).toBeGreaterThan(0);
+  });
+});
+
+import { pendenciaAbertura } from "./abertura";
+import { FILIAIS_PRINT } from "./filiais";
+describe("abertura de O.S.", () => {
+  const ok = () => true;
+  const base = { placa: "ABC1D23", filial_id: "fi-recife", carga: "carregado" as const, tipo_ocorrencia_id: "to-1", descricao: "Pneu furado", km: "", lat: "", lng: "" };
+  it("abre com tudo preenchido", () => expect(pendenciaAbertura(base, ok)).toBeNull());
+  it("exige carregado ou vazio", () => expect(pendenciaAbertura({ ...base, carga: "" }, ok)).toMatch(/carregado ou vazio/));
+  it("exige filial, ocorrência e descrição", () => {
+    expect(pendenciaAbertura({ ...base, filial_id: "" }, ok)).toMatch(/filial/);
+    expect(pendenciaAbertura({ ...base, tipo_ocorrencia_id: "" }, ok)).toMatch(/ocorrência/);
+    expect(pendenciaAbertura({ ...base, descricao: " " }, ok)).toMatch(/Descreva/);
+  });
+  it("recusa placa inválida", () => expect(pendenciaAbertura({ ...base, placa: "AB12" }, ok)).toMatch(/Placa/));
+  it("as 14 filiais fixas da Print, sem repetir", () => {
+    expect(FILIAIS_PRINT).toHaveLength(14);
+    expect(new Set(FILIAIS_PRINT.map((f) => f.nome)).size).toBe(14);
+    expect(FILIAIS_PRINT.map((f) => f.nome)).not.toContain("Diversos");
   });
 });

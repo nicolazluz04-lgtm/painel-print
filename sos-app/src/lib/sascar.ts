@@ -4,7 +4,11 @@
 import type { Dados } from "../domain/tipos";
 import { sb } from "../data/supabase";
 
-export interface ConsultaSascar { encontrado: boolean; modelo: string; marca: string; km: number | null; km_em: string | null; fonte: "sascar" | "demonstracao" }
+export interface ConsultaSascar {
+  encontrado: boolean; modelo: string; marca: string; km: number | null; km_em: string | null; fonte: "sascar" | "demonstracao";
+  /** De onde veio o modelo (a Sascar não informa): cadastro, chamado anterior ou O.S. do painel antigo. */
+  modelo_fonte?: string | null; na_sascar?: boolean; cidade?: string | null; uf?: string | null;
+}
 
 export async function consultarPlacaSascar(modo: "demo" | "supabase", dados: Dados, placa: string): Promise<ConsultaSascar> {
   if (modo === "demo") {
@@ -21,5 +25,6 @@ export async function consultarPlacaSascar(modo: "demo" | "supabase", dados: Dad
     throw new Error(corpo?.erro ?? "Não foi possível consultar a Sascar agora.");
   }
   const d = r.data as Partial<ConsultaSascar>;
-  return { encontrado: !!d.encontrado, modelo: d.modelo ?? "", marca: d.marca ?? "", km: d.km ?? null, km_em: d.km_em ?? null, fonte: "sascar" };
+  return { encontrado: !!d.encontrado, modelo: d.modelo ?? "", marca: d.marca ?? "", km: d.km ?? null, km_em: d.km_em ?? null, fonte: "sascar",
+    modelo_fonte: d.modelo_fonte ?? null, na_sascar: d.na_sascar, cidade: d.cidade ?? null, uf: d.uf ?? null };
 }

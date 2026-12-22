@@ -286,7 +286,8 @@ function ResumoSascar({ estado, valida }: { estado: Estado; valida: boolean }) {
     <span>
       <strong>{origem}</strong>
       <span className="os-sascar-dados">{[r.modelo, r.marca].filter(Boolean).join(" | ") || "modelo não informado"} · {r.km != null ? fmtKm(r.km) : "KM não informado"}</span>
-      {r.km_em && <small>leitura do odômetro em {r.km_em}</small>}
+      {r.km_em && <small>KM do odômetro da Sascar em {r.km_em}{r.cidade ? ` · ${r.cidade}${r.uf ? `/${r.uf}` : ""}` : ""}</small>}
+      {r.modelo_fonte && <small>modelo: {r.modelo_fonte}</small>}
     </span>
   );
 }

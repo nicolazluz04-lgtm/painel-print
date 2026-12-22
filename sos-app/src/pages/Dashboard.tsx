@@ -1,14 +1,14 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { BarraFiltros } from "../components/BarraFiltros";
 import { CardVeiculo } from "../components/CardVeiculo";
 import { MapaOperacional } from "../components/MapaOperacional";
 import { PainelMapa } from "../components/PainelMapa";
 import { Bolinha, Vazio } from "../components/ui";
 import { chamadoAberto, formatarPlaca } from "../domain/regras";
-import { calcularIndicadores, JANELA_REPETICAO_DIAS } from "../lib/indicadores";
-import { Area, BarrasH, Colunas, Medidor, Rosca } from "../components/graficos";
-import { useChamadosVisiveis } from "../data/store";
-import { useSOS } from "../data/store";
+import { calcularIndicadores } from "../lib/indicadores";
+import { mediaMovel, resumirPainel, variacao } from "../lib/painel";
+import { moeda } from "../lib/formato";
+import { BarraEtapas, BarrasH, LinhaMedia } from "../components/graficos";
+import { useChamadosVisiveis, useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
 import { aplicarFiltros, COR_SEM_RESPONSAVEL, ordenarPorGravidade, useFiltros, useVisao, type ChamadoVisao, type Filtros } from "../lib/visao";
 
@@ -31,152 +31,197 @@ export function Dashboard() {
   const visao = useVisao();
   const { f, mudar, limpar } = useFiltros("dashboard");
   const [sel, setSel] = useState<string | null>(null);
+  const aoSelecionar = useCallback((id: string | null) => setSel(id), []);
+  const ehFilial = eu.perfil === "filial";
 
-  // Indicadores respeitam filial, atendente, tipo, período e placa (não o status/alerta, que são os próprios cards).
+  // Um filtro só para a tela inteira: período (análise), filial, atendente e placa.
   const base = useMemo(() => aplicarFiltros(visao, { ...f, situacao: "", nivel: "", todos: true }), [visao, f]);
   const k = contarOperacao(base);
   const lista = useMemo(() => aplicarFiltros(visao, f).sort(ordenarPorGravidade), [visao, f]);
   const selecionado = lista.find((v) => v.c.id === sel) ?? null;
-  const aoSelecionar = useCallback((id: string | null) => setSel(id), []);
-
-  const kpi = (rotulo: string, valor: number, filtro: Partial<Filtros>, classe = "") => {
-    const ativo = Object.entries(filtro).every(([kk, vv]) => f[kk as keyof Filtros] === vv) && Object.keys(filtro).length > 0;
-    return (
-      <button className={`kpi ${classe}${ativo ? " ativo" : ""}`} onClick={() => mudar(ativo ? { situacao: "", nivel: "", todos: false } : { situacao: "", nivel: "", todos: false, ...filtro })}>
-        <span className="kpi-valor">{valor}</span><span className="kpi-rotulo">{rotulo}</span>
-      </button>
-    );
-  };
-
   const atendentes = dados.usuarios.filter((u) => u.atendente && u.ativo);
 
   const visiveis = useChamadosVisiveis();
   const [dias, setDias] = useState(() => Number(sessionStorage.getItem("dash-dias")) || 30);
-  const [filialInd, setFilialInd] = useState(eu.perfil === "filial" ? eu.filial_id ?? "" : "");
-  const ind = useMemo(() => calcularIndicadores(dados, {
-    agora, dias, filial: filialInd || undefined, chamados: visiveis,
-    veiculos: eu.perfil === "filial" ? dados.veiculos.filter((v) => v.filial_id === eu.filial_id) : dados.veiculos,
-  }), [dados, agora, dias, filialInd, visiveis, eu]);
-  const pct = (x: number) => `${(x * 100).toFixed(x >= 0.995 || x === 0 ? 0 : 1).replace(".", ",")}%`;
+  const chamadosFiltro = useMemo(() => {
+    const placa = f.placa.replace(/[^A-Z0-9]/gi, "").toUpperCase();
+    return visiveis.filter((c) =>
+      (!f.atendente || (f.atendente === "_sem" ? !c.atendente_id : c.atendente_id === f.atendente)) &&
+      (!placa || c.placa.replace(/[^A-Z0-9]/gi, "").toUpperCase().includes(placa)));
+  }, [visiveis, f.atendente, f.placa]);
+  const filial = ehFilial ? eu.filial_id ?? undefined : f.filial || undefined;
+  const veiculos = ehFilial ? dados.veiculos.filter((v) => v.filial_id === eu.filial_id) : dados.veiculos;
+  const ind = useMemo(() => calcularIndicadores(dados, { agora, dias, filial, chamados: chamadosFiltro, veiculos }), [dados, agora, dias, filial, chamadosFiltro, veiculos]);
+  const anterior = useMemo(() => calcularIndicadores(dados, { agora: new Date(agora.getTime() - dias * 86_400_000), dias, filial, chamados: chamadosFiltro, veiculos }), [dados, agora, dias, filial, chamadosFiltro, veiculos]);
+  const doFiltro = useMemo(() => chamadosFiltro.filter((c) => !filial || c.filial_id === filial), [chamadosFiltro, filial]);
+  const res = useMemo(() => resumirPainel(dados, { agora, dias, chamados: doFiltro }), [dados, agora, dias, doFiltro]);
+  const serie = useMemo(() => { const m = mediaMovel(ind.serie.map((p) => p.chamados)); return ind.serie.map((p, i) => ({ rotulo: p.rotulo, valor: p.chamados, media: m[i] })); }, [ind.serie]);
+
   const horas = (h: number | null) => (h == null ? "—" : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1).replace(".", ",")} h`);
+  const pct = (x: number) => `${(x * 100).toFixed(x >= 0.995 || x === 0 ? 0 : 1).replace(".", ",")}%`;
+  const mesPassado = new Date(agora.getFullYear(), agora.getMonth() - 1, 1).toLocaleDateString("pt-BR", { month: "long" });
+  const filtrosAtivos = [f.filial, f.atendente, f.placa, f.situacao, f.nivel].filter(Boolean).length;
+  const alternar = (filtro: Partial<Filtros>) => {
+    const ativo = Object.entries(filtro).every(([kk, vv]) => f[kk as keyof Filtros] === vv);
+    mudar({ situacao: "", nivel: "", todos: false, ...(ativo ? {} : filtro) });
+  };
+  const estaAtivo = (filtro: Partial<Filtros>) => Object.entries(filtro).every(([kk, vv]) => f[kk as keyof Filtros] === vv);
 
   return (
-    <div className="pagina dashboard">
-      <div className="pagina-topo">
-        <h1>Dashboard {eu.perfil === "filial" && <small>· {dados.filiais.find((x) => x.id === eu.filial_id)?.nome}</small>}</h1>
-        <div className="ind-controles" role="group" aria-label="Período dos indicadores">
+    <div className="pagina dashboard pn">
+      <div className="pagina-topo pn-cab">
+        <h1>Dashboard {ehFilial && <small>· {dados.filiais.find((x) => x.id === eu.filial_id)?.nome}</small>}</h1>
+        <span className="pn-hora">Atualiza sozinho · {agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+      </div>
+
+      <div className="pn-filtros" role="search" aria-label="Filtros do dashboard">
+        <div className="pn-periodo" role="group" aria-label="Período da análise">
           {[7, 30, 90].map((n) => (
             <button key={n} className={`seg${dias === n ? " ativo" : ""}`} aria-pressed={dias === n} onClick={() => { setDias(n); sessionStorage.setItem("dash-dias", String(n)); }}>{n} dias</button>
           ))}
-          {eu.perfil !== "filial" && (
-            <select aria-label="Filial dos indicadores" value={filialInd} onChange={(e) => setFilialInd(e.target.value)}>
-              <option value="">Todas as filiais</option>{dados.filiais.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
-            </select>
-          )}
         </div>
+        {!ehFilial && (
+          <select aria-label="Filial" value={f.filial} onChange={(e) => mudar({ filial: e.target.value })}>
+            <option value="">Todas as filiais</option>{dados.filiais.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+          </select>
+        )}
+        <select aria-label="Atendente" value={f.atendente} onChange={(e) => mudar({ atendente: e.target.value })}>
+          <option value="">Todos os atendentes</option><option value="_sem">Sem responsável</option>
+          {atendentes.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+        </select>
+        <input type="search" className="filtro-placa" placeholder="Placa" aria-label="Placa" value={f.placa} onChange={(e) => mudar({ placa: e.target.value.toUpperCase() })} />
+        {filtrosAtivos > 0 && <button className="btn btn-link" onClick={limpar}>Limpar filtros ({filtrosAtivos})</button>}
       </div>
 
-      <div className="painel-tech">
-      <div className="tech-cab"><span className="tech-pulso" aria-hidden />CENTRO DE COMANDO · INDICADORES · {dias} DIAS{filialInd ? ` · ${dados.filiais.find((x) => x.id === filialInd)?.cidade ?? ""}` : ""}<span className="tech-hora">{agora.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></div>
-      <section className="ind-kpis" aria-label="Indicadores de gestão">
-        <Tile rotulo="Disponibilidade da frota agora" valor={pct(ind.dispAgora)} medidor={ind.dispAgora} sub={`${ind.frota - ind.paradosAgora} de ${ind.frota} veículos rodando · ${ind.paradosAgora} parados`} tom={ind.dispAgora < 0.85 ? "ruim" : ind.dispAgora < 0.95 ? "medio" : "bom"} />
-        <Tile rotulo={`Disponibilidade em ${dias} dias`} valor={pct(ind.dispPeriodo)} medidor={ind.dispPeriodo} sub="horas rodando ÷ horas totais da frota" tom={ind.dispPeriodo < 0.9 ? "ruim" : ind.dispPeriodo < 0.97 ? "medio" : "bom"} />
-        <Tile rotulo="Equipe disponível agora" valor={`${ind.equipeLivre} de ${ind.equipeTotal}`} medidor={ind.equipeTotal ? ind.equipeLivre / ind.equipeTotal : 0} sub={`${ind.equipeTotal - ind.equipeLivre} consultor(es) em atendimento`} tom={ind.equipeLivre === 0 ? "ruim" : ind.equipeLivre / Math.max(1, ind.equipeTotal) < 0.4 ? "medio" : "bom"} />
-        <Tile rotulo="Repetibilidade de falha" valor={pct(ind.repetibilidade)} medidor={ind.repetibilidade} sub={`${ind.repetidos} repetidos (mesma placa em ${JANELA_REPETICAO_DIAS} dias) · ${ind.placasReincidentes} placas reincidentes`} tom={ind.repetibilidade > 0.2 ? "ruim" : ind.repetibilidade > 0.1 ? "medio" : "bom"} />
-        <Tile rotulo="Índice de falha" valor={ind.indiceFalha.toFixed(1).replace(".", ",")} sub={`quebras por 100 veículos · ${ind.chamadosPeriodo} chamados em ${dias} dias`} />
-        <Tile rotulo="Tempo médio até liberar" valor={horas(ind.tempoMedioLiberarH)} sub="da abertura do chamado à liberação" />
-      </section>
-
-      <section className="graf-linha-2" aria-label="Evolução no período">
-        <Painel titulo="Chamados por dia" dica={`abertos em cada dia · últimos ${dias} dias`}>
-          <Colunas nome="chamados" pontos={ind.serie.map((p) => ({ rotulo: p.rotulo, valor: p.chamados }))} />
-        </Painel>
-        <Painel titulo="Disponibilidade da frota por dia" dica="% das horas em que a frota esteve rodando">
-          <Area nome="Disponibilidade" min={0.8} pontos={ind.serie.map((p) => ({ rotulo: p.rotulo, valor: p.disp }))} />
-        </Painel>
-      </section>
-
-      <section className="graf-linha-3" aria-label="Rankings">
-        <Painel titulo="Problemas mais recorrentes" dica={`por tipo de ocorrência · ${dias} dias`}>
-          <Rosca fatias={ind.problemasFatias} centro={String(ind.chamadosPeriodo)} rotuloCentro="chamados" />
-        </Painel>
-        <Painel titulo="Carros com mais quebras" dica={`chamados em ${dias} dias · laranja ↻ = falha repetida`}>
-          <BarrasH mono formato={String} itens={ind.maisQuebras.map((x) => ({ ...x, nome: `${formatarPlaca(x.nome)}${x.repetido ? " ↻" : ""}`, destaque: x.repetido }))} />
-        </Painel>
-        <Painel titulo="Consultores que mais atuam" dica={`atendimentos em ${dias} dias · agora · tempo médio`}>
-          <BarrasH formato={String} itens={ind.consultores.map((x) => ({ ...x, ponto: x.cor, extra: `${x.ativos ? `${x.ativos} em atendimento agora` : "livre agora"} · média ${horas(x.mediaH)}` }))} />
-        </Painel>
-        <Painel titulo="Filiais mais recorrentes" dica={`chamados em ${dias} dias`}>
-          <Rosca fatias={ind.filiais} centro={String(ind.filiais.reduce((s, x) => s + x.valor, 0))} rotuloCentro="chamados" />
-        </Painel>
-        <Painel titulo="Disponibilidade por filial" dica={`% das horas rodando em ${dias} dias (escala de 0 a 100%)`}>
-          <BarrasH max={1} formato={(n) => pct(n)} itens={ind.dispFilial.map((x) => ({ ...x, extra: `${Math.round(x.horas)} h paradas · ${x.frota} veículos`, destaque: x.valor < 0.95 }))} />
-        </Painel>
-        <Painel titulo="Disponibilidade por placa" dica="horas paradas no período (as piores)">
-          <BarrasH mono formato={(n) => horas(n)} itens={ind.dispPlaca.map((x) => ({ ...x, nome: formatarPlaca(x.nome) }))} />
-        </Painel>
-      </section>
-
-      </div>
-
-      <div className="secao-topo secao-operacao"><h2>Operação agora</h2>
-        <div className="legenda-atendentes" aria-label="Cores dos atendentes">
-          {atendentes.map((u) => (
-            <button key={u.id} className={`chip-atendente${f.atendente === u.id ? " ativo" : ""}`} style={{ borderColor: u.cor }} onClick={() => mudar({ atendente: f.atendente === u.id ? "" : u.id })}>
-              <Bolinha cor={u.cor} />{u.nome}
-            </button>
-          ))}
-          <button className={`chip-atendente${f.atendente === "_sem" ? " ativo" : ""}`} style={{ borderColor: COR_SEM_RESPONSAVEL, borderStyle: "dashed" }} onClick={() => mudar({ atendente: f.atendente === "_sem" ? "" : "_sem" })}>
-            <Bolinha cor={COR_SEM_RESPONSAVEL} />Sem responsável
+      {/* Topo: como estamos agora */}
+      <section className="kpis pn-kpis" aria-label="Como estamos agora">
+        <button className={`kpi${!f.situacao && !f.nivel ? " ativo" : ""}`} onClick={() => mudar({ situacao: "", nivel: "", todos: false })}>
+          <span className="kpi-rotulo">Chamados abertos</span><span className="kpi-valor">{k.abertos}</span>
+          <span className="kpi-sub">{k.emAtendimento} em atendimento · {k.aguardando} aguardando</span>
+        </button>
+        <button className={`kpi${k.criticos > 0 ? " kpi-critico" : ""}${estaAtivo({ nivel: "critico" }) ? " ativo" : ""}`} onClick={() => alternar({ nivel: "critico" })}>
+          <span className="kpi-rotulo">Críticos</span><span className="kpi-valor">{k.criticos}</span>
+          <span className="kpi-sub">{k.criticos ? `sem atualização há mais de ${dados.config.limite_critico} min` : "nenhum agora"}</span>
+        </button>
+        <div className="kpi">
+          <span className="kpi-rotulo">Tempo médio até liberar</span><span className="kpi-valor">{horas(ind.tempoMedioLiberarH)}</span>
+          <Comparacao v={variacao(ind.tempoMedioLiberarH, anterior.tempoMedioLiberarH)} menorMelhor texto={`vs ${dias} dias anteriores`} />
+        </div>
+        {ehFilial ? (
+          <div className="kpi">
+            <span className="kpi-rotulo">Disponibilidade da frota</span><span className="kpi-valor">{pct(ind.dispAgora)}</span>
+            <span className="kpi-sub">{ind.frota - ind.paradosAgora} de {ind.frota} veículos rodando</span>
+          </div>
+        ) : (
+          <div className="kpi">
+            <span className="kpi-rotulo">Custo do mês</span><span className="kpi-valor">{moedaCurta(res.custoMes)}</span>
+            <Comparacao v={variacao(res.custoMes, res.custoMesAnterior)} menorMelhor texto={`vs ${mesPassado} (${moedaCurta(res.custoMesAnterior)})`} />
+          </div>
+        )}
+        {ehFilial ? (
+          <div className="kpi">
+            <span className="kpi-rotulo">Chamados em {dias} dias</span><span className="kpi-valor">{ind.chamadosPeriodo}</span>
+            <span className="kpi-sub">{ind.repetidos} repetidos na mesma placa</span>
+          </div>
+        ) : (
+          <button className="kpi" onClick={() => irPara("financeiro")}>
+            <span className="kpi-rotulo">Pagamentos pendentes</span><span className="kpi-valor">{res.pagamentosPendentes}</span>
+            <span className="kpi-sub">{moeda(res.valorPendente)} aguardando o financeiro</span>
           </button>
-        </div>
-      </div>
-
-      <section className="kpis" aria-label="Indicadores da operação">
-        {kpi("Chamados abertos", k.abertos, {})}
-        {kpi("Em atendimento", k.emAtendimento, { situacao: "em_atendimento" })}
-        {kpi("Aguardando atendimento", k.aguardando, { situacao: "aguardando_atendimento" })}
-        {kpi("Sem atualização", k.semAtualizacao, { nivel: "alerta" }, "kpi-alerta")}
-        {kpi("Críticos", k.criticos, { nivel: "critico" }, "kpi-critico")}
-        {kpi("Liberados", k.liberados, { situacao: "liberado" }, "kpi-ok")}
-        {kpi("Finalizados", k.finalizados, { situacao: "encerrado" })}
+        )}
       </section>
 
-      <BarraFiltros f={f} mudar={mudar} limpar={limpar} />
-
-      <section className="dash-cards" aria-label="Veículos em atendimento">
-        <div className="secao-topo"><h2>Veículos ({lista.length})</h2><small>Contorno = atendente · selo = alerta de tempo · ✎ Report = escrever o andamento</small></div>
-        {lista.length ? (
-          <div className="grade-cards">{lista.map((v) => <CardVeiculo key={v.c.id} v={v} aoAbrir={(id) => irPara(`chamados/${id}`)} />)}</div>
-        ) : <Vazio>Nenhum veículo com estes filtros.</Vazio>}
+      {/* Meio: o que fazer */}
+      <section className="pn-meio" aria-label="Fila de atenção e mapa">
+        <div className="pn-fila">
+          <div className="secao-topo">
+            <h2>Fila de atenção ({lista.length})</h2>
+            <div className="pn-chips" role="group" aria-label="Situação">
+              {([["Em aberto", {}], ["Sem atualização", { nivel: "alerta" }], ["Aguardando", { situacao: "aguardando_atendimento" }], ["Liberados", { situacao: "liberado" }]] as [string, Partial<Filtros>][]).map(([nome, filtro]) => (
+                <button key={nome} className={`seg${(Object.keys(filtro).length ? estaAtivo(filtro) : !f.situacao && !f.nivel) ? " ativo" : ""}`} onClick={() => (Object.keys(filtro).length ? alternar(filtro) : mudar({ situacao: "", nivel: "", todos: false }))}>{nome}</button>
+              ))}
+            </div>
+          </div>
+          <div className="legenda-atendentes" aria-label="Cores dos atendentes">
+            {atendentes.map((u) => (
+              <button key={u.id} className={`chip-atendente${f.atendente === u.id ? " ativo" : ""}`} style={{ borderColor: u.cor }} onClick={() => mudar({ atendente: f.atendente === u.id ? "" : u.id })}>
+                <Bolinha cor={u.cor} />{u.nome}
+              </button>
+            ))}
+            <button className={`chip-atendente${f.atendente === "_sem" ? " ativo" : ""}`} style={{ borderColor: COR_SEM_RESPONSAVEL, borderStyle: "dashed" }} onClick={() => mudar({ atendente: f.atendente === "_sem" ? "" : "_sem" })}>
+              <Bolinha cor={COR_SEM_RESPONSAVEL} />Sem responsável
+            </button>
+          </div>
+          {lista.length ? (
+            <div className="grade-cards">{lista.map((v) => <CardVeiculo key={v.c.id} v={v} aoAbrir={(id) => irPara(`chamados/${id}`)} />)}</div>
+          ) : <Vazio>Nenhum veículo com estes filtros.</Vazio>}
+        </div>
+        <aside className="dash-mapa pn-mapa" aria-label="Mapa operacional">
+          <div className="secao-topo"><h2>Mapa</h2><a href="#/mapa" className="btn btn-link">Tela cheia →</a></div>
+          {lista.some((v) => v.posicao?.fonte === "demo") && <p className="nota-demo">Posições fictícias de demonstração.</p>}
+          <div className="dash-mapa-area">
+            <MapaOperacional itens={lista.filter((v) => v.situacao !== "encerrado")} selecionado={sel} aoSelecionar={aoSelecionar} altura="100%" />
+            {selecionado && <PainelMapa v={selecionado} aoFechar={() => setSel(null)} />}
+          </div>
+        </aside>
       </section>
 
-      <section className="dash-mapa dash-mapa-fim" aria-label="Mapa operacional">
-        <div className="secao-topo"><h2>Mapa operacional</h2><a href="#/mapa" className="btn btn-link">Tela cheia →</a></div>
-        {lista.some((v) => v.posicao?.fonte === "demo") && <p className="nota-demo">Posições fictícias de demonstração.</p>}
-        <div className="dash-mapa-area">
-          <MapaOperacional itens={lista.filter((v) => v.situacao !== "encerrado")} selecionado={sel} aoSelecionar={aoSelecionar} altura="100%" />
-          {selecionado && <PainelMapa v={selecionado} aoFechar={() => setSel(null)} />}
-        </div>
+      {/* Base: análise do período */}
+      <div className="secao-topo pn-titulo-analise"><h2>Análise · últimos {dias} dias</h2><small>{ind.chamadosPeriodo} chamados no período</small></div>
+      <section className="pn-analise" aria-label="Análise do período">
+        <Painel titulo="Chamados por dia" dica="a linha verde é a média de 7 dias: mostra a tendência sem o sobe e desce diário" classe="pn-largo">
+          <LinhaMedia nome="chamados" pontos={serie} />
+        </Painel>
+        <Painel titulo="Onde o tempo se perde" dica={`tempo médio em cada etapa · ${res.baseEtapas} chamado(s) liberado(s)`}>
+          <BarraEtapas etapas={res.tempoEtapas} formato={horas} />
+        </Painel>
+        <Painel titulo="Chamados por filial" dica="da que mais abriu para a que menos abriu">
+          <BarrasH formato={String} itens={res.filiais} />
+        </Painel>
+        <Painel titulo="Ocorrências que mais se repetem" dica="em verde, as que somam 80% dos chamados · % acumulado à direita">
+          <div className="pareto">
+            <BarrasH formato={String} itens={res.pareto.map((x, i) => ({ id: x.id, nome: x.nome, valor: x.valor, extra: `${pct(x.acumulado)} acumulado`, destaque: i === 0 || res.pareto[i - 1].acumulado < 0.8 }))} />
+          </div>
+        </Painel>
+        <Painel titulo="Placas reincidentes" dica="2 ou mais chamados no período" classe="pn-inteiro">
+          {res.reincidentes.length ? (
+            <div className="tabela-rolagem">
+              <table className="tabela pn-tabela">
+                <thead><tr><th>Placa</th><th className="num">Chamados</th><th className="num">Custo</th><th>Último defeito</th><th>Filial</th><th>Último chamado</th></tr></thead>
+                <tbody>
+                  {res.reincidentes.map((r) => (
+                    <tr key={r.placa} onClick={() => mudar({ placa: r.placa })} title="Filtrar o dashboard por esta placa">
+                      <td className="mono forte">{formatarPlaca(r.placa)}</td><td className="num">{r.qtd}</td><td className="num">{r.custo ? moeda(r.custo) : "—"}</td>
+                      <td>{r.ultimoDefeito}</td><td>{r.filial}</td><td>{new Date(r.ultimoEm).toLocaleDateString("pt-BR")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="sub">Nenhuma placa com mais de um chamado no período.</p>}
+        </Painel>
       </section>
     </div>
   );
 }
 
-function Tile({ rotulo, valor, sub, tom, medidor }: { rotulo: string; valor: string; sub: string; tom?: "bom" | "medio" | "ruim"; medidor?: number }) {
+const moedaCurta = (v: number) => (v >= 10_000 ? `R$ ${(v / 1000).toFixed(v >= 100_000 ? 0 : 1).replace(".", ",")} mil` : moeda(v));
+
+/** Seta de comparação: verde quando melhora, vermelho quando piora. */
+function Comparacao({ v, texto, menorMelhor }: { v: number | null; texto: string; menorMelhor?: boolean }) {
+  if (v == null) return <span className="kpi-sub">sem base de comparação</span>;
+  const melhor = menorMelhor ? v < 0 : v > 0;
+  const igual = Math.abs(v) < 0.005;
   return (
-    <div className={`ind-tile${tom ? ` tom-${tom}` : ""}${medidor != null ? " com-medidor" : ""}`}>
-      <span className="ind-rotulo">{rotulo}</span>
-      {medidor != null && <Medidor valor={medidor} tom={tom} rotulo={rotulo} />}
-      <span className="ind-valor">{valor}{tom && <span className="ind-selo" aria-label={tom === "bom" ? "bom" : tom === "medio" ? "atenção" : "ruim"}>{tom === "bom" ? "●" : tom === "medio" ? "▲" : "■"}</span>}</span>
-      <span className="ind-sub">{sub}</span>
-    </div>
+    <span className="kpi-sub">
+      <b className={igual ? "" : melhor ? "cmp-bom" : "cmp-ruim"}>{igual ? "=" : v > 0 ? "▲" : "▼"} {Math.abs(Math.round(v * 100))}%</b> {texto}
+    </span>
   );
 }
 
-function Painel({ titulo, dica, children }: { titulo: string; dica: string; children: ReactNode }) {
+function Painel({ titulo, dica, classe = "", children }: { titulo: string; dica: string; classe?: string; children: ReactNode }) {
   return (
-    <section className="info-bloco ind-painel">
+    <section className={`info-bloco ind-painel ${classe}`}>
       <h2>{titulo}</h2><small className="sub">{dica}</small>
       {children}
     </section>

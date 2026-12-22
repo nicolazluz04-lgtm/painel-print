@@ -253,24 +253,32 @@ await foto(p, "05-atendimento", true);
 assert.equal(await p.locator('a[href="#/reportar"]').count(), 0, "aba de reporte removida");
 assert.equal(await p.getByRole("button", { name: /REPORTAR VEÍCULO/ }).count(), 0);
 await p.locator('a[href="#/dashboard"]').first().click();
-await p.locator(".dash-mapa-fim .marcador").first().waitFor();
-const indTxt = await p.locator(".ind-kpis").innerText();
-for (const t of [/Disponibilidade da frota agora/i, /Disponibilidade em 30 dias/i, /Equipe disponível/i, /Índice de falha/i, /Repetibilidade/i]) assert.match(indTxt, t);
-const painTxt = await p.locator(".graf-linha-3").innerText() + await p.locator(".graf-linha-2").innerText();
-assert.ok(await p.locator(".graf-medidor").count() >= 4, "medidores");
-assert.ok(await p.locator(".graf-rosca svg path").count() >= 3, "roscas");
-await p.locator(".graf-rosca").first().evaluate((e) => e.scrollIntoView({ block: "center" }));
-await p.locator(".graf-legenda li").first().hover();
-assert.match(await p.locator(".graf-centro-rotulo").first().textContent(), /%/);
-await p.locator(".graf-caixa").first().evaluate((e) => e.scrollIntoView({ block: "center" }));
-await p.locator(".graf-caixa").first().hover();
+await p.locator(".pn-mapa .marcador").first().waitFor();
+const topoTxt = await p.locator(".pn-kpis").innerText();
+for (const t of [/Chamados abertos/i, /Críticos/i, /Tempo médio até liberar/i, /Custo do mês/i, /Pagamentos pendentes/i]) assert.match(topoTxt, t);
+assert.equal(await p.locator(".pn-kpis .kpi").count(), 5, "5 números no topo");
+const analTxt = await p.locator(".pn-analise").innerText();
+for (const t of [/Chamados por dia/i, /média de 7 dias/i, /Onde o tempo se perde[\s\S]*gargalo/i, /Chamados por filial/i, /Ocorrências que mais se repetem[\s\S]*acumulado/i, /Placas reincidentes/i]) assert.match(analTxt, t);
+assert.equal(await p.locator(".graf-medidor, .graf-rosca").count(), 0, "sem medidores nem roscas");
+const animados = await p.evaluate(() => [...document.querySelectorAll(".pagina.dashboard *")].filter((e) => { const cs = getComputedStyle(e); return cs.animationName !== "none" && e.closest(".card-veiculo") == null && e.closest(".mapa-operacional, .leaflet-container") == null; }).map((e) => e.className));
+assert.deepEqual(animados, [], "nada animado no dashboard");
+await p.locator(".graf-linha .graf-caixa").evaluate((e) => e.scrollIntoView({ block: "center" }));
+await p.locator(".graf-linha .graf-caixa").hover();
 await p.locator(".graf-dica").first().waitFor();
-for (const t of [/Disponibilidade por filial/i, /Disponibilidade por placa/i, /Carros com mais quebras[\s\S]*↻/i, /Filiais mais recorrentes/i, /Problemas mais recorrentes/i, /Consultores que mais atuam/i, /Chamados por dia/i, /Disponibilidade da frota por dia/i]) assert.match(painTxt, t);
-// ordem da página: indicadores → rankings → operação → mapa no fim
-const ordem = await p.evaluate(() => [".ind-kpis", ".graf-linha-2", ".graf-linha-3", ".grade-cards", ".dash-mapa-fim"].map((q) => document.querySelector(q).getBoundingClientRect().top + scrollY));
-assert.deepEqual([...ordem].sort((x, y) => x - y), ordem, "mapa no fim da página");
+assert.match(await p.locator(".graf-dica").first().innerText(), /média 7 dias/);
+// ordem: números → fila e mapa lado a lado → análise
+const ordem = await p.evaluate(() => [".pn-kpis", ".pn-meio", ".pn-analise"].map((q) => document.querySelector(q).getBoundingClientRect().top + scrollY));
+assert.deepEqual([...ordem].sort((x, y) => x - y), ordem, "topo → meio → base");
+const lado = await p.evaluate(() => [".pn-fila", ".pn-mapa"].map((q) => document.querySelector(q).getBoundingClientRect()));
+assert.ok(lado[1].left >= lado[0].right && lado[1].top < lado[0].bottom, "mapa ao lado da fila: " + JSON.stringify(lado));
+// reincidente: clicar filtra a tela pela placa
+await p.locator(".pn-tabela tbody tr").first().click();
+const placaRein = await p.getByLabel("Placa").first().inputValue();
+assert.ok(placaRein.length >= 7, "placa no filtro");
+assert.ok(await p.locator(".grade-cards .card-veiculo").count() <= 1);
+await p.getByRole("button", { name: /Limpar filtros/ }).click();
 await p.getByRole("button", { name: "90 dias" }).click();
-assert.match(await p.locator(".ind-kpis").innerText(), /Disponibilidade em 90 dias/i);
+assert.match(await p.locator(".pn-titulo-analise").innerText(), /90 dias/i);
 await p.getByRole("button", { name: "30 dias" }).click();
 const cardAberto = p.locator(".grade-cards .card-veiculo", { has: p.locator(".cv-fase.atual", { hasText: "Aberto" }) }).first();
 const placaFase = await cardAberto.getAttribute("data-placa");
@@ -284,7 +292,7 @@ await foto(p, "06-status-card");
 await cardDepois.click();
 await p.locator(".linha-tempo, .timeline, .detalhe-grade").first().waitFor();
 assert.match(await p.locator("body").innerText(), /Status alterado no card para "Em serviço": prestador chegou/);
-ok(`dashboard de gestão (disponibilidade, falha, repetibilidade, rankings, mapa no fim) e status no card: ${placaFase} Aberto → Em serviço na linha do tempo`);
+ok(`dashboard novo (5 números, fila + mapa, análise sem animação) e status no card: ${placaFase} Aberto → Em serviço na linha do tempo`);
 await p.locator('a[href="#/dashboard"]').first().click();
 
 // financeiro: passo "Pagamento" no card (antes de Liberado) → PIX com chave e valor → tela do João → confirmar só com comprovante e NF

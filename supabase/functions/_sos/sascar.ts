@@ -34,7 +34,21 @@ function achar(o: Record<string, unknown>, padroes: RegExp[]): string {
   return "";
 }
 
-export const normalizarPlacaSascar = (p: unknown) => String(p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+/** Placa no padrão do sistema. A Sascar marca a 2ª/3ª instalação com sufixo ("GBZ0C63-2"): o sufixo sai. */
+export const normalizarPlacaSascar = (p: unknown) => String(p ?? "").trim().toUpperCase().replace(/-\d$/, "").replace(/[^A-Z0-9]/g, "");
+
+/** Última posição gravada pelo sincronismo da Sascar (kv sascar_pos/main, a cada ~2 min): odômetro, data e local. */
+export interface PosicaoPainel { km: number | null; em: string; cidade: string; uf: string; lat: number | null; lng: number | null }
+export function posicaoDoPainel(p: Record<string, unknown> | null | undefined): PosicaoPainel | null {
+  if (!p) return null;
+  const km = Math.round(Number(p.odometro));
+  const lat = Number(p.lat), lng = Number(p.lng);
+  return {
+    km: Number.isFinite(km) && km > 0 ? km : null, em: String(p.data ?? ""),
+    cidade: String(p.cidade ?? ""), uf: String(p.uf ?? ""),
+    lat: Number.isFinite(lat) && lat !== 0 ? lat : null, lng: Number.isFinite(lng) && lng !== 0 ? lng : null,
+  };
+}
 
 export interface VeiculoSascar { placa: string; id_veiculo: number | null; modelo: string; marca: string }
 export function veiculoDoItem(o: Record<string, unknown>): VeiculoSascar | null {

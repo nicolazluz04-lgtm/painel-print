@@ -1,6 +1,6 @@
 // Leitura das respostas da Sascar usada pela Edge Function sos-sascar-veiculo.
 import { describe, expect, it } from "vitest";
-import { dataSascar, envelope, itensDaResposta, kmDasPosicoes, veiculoDoItem } from "../../../supabase/functions/_sos/sascar";
+import { dataSascar, envelope, itensDaResposta, kmDasPosicoes, normalizarPlacaSascar, posicaoDoPainel, veiculoDoItem } from "../../../supabase/functions/_sos/sascar";
 
 describe("SasIntegra (Sascar)", () => {
   it("lê itens em JSON escapado", () => {
@@ -11,6 +11,18 @@ describe("SasIntegra (Sascar)", () => {
   it("lê itens em XML e nomes de campo diferentes", () => {
     const xml = `<return><idVeiculo>12</idVeiculo><placa>XYZ9876</placa><descricaoModelo>Atego 2430</descricaoModelo><fabricante>Mercedes-Benz</fabricante></return>`;
     expect(veiculoDoItem(itensDaResposta(xml)[0])).toEqual({ placa: "XYZ9876", id_veiculo: 12, modelo: "Atego 2430", marca: "Mercedes-Benz" });
+  });
+  it("placa com sufixo de instalação da Sascar (-1, -2) vira a placa normal", () => {
+    expect(normalizarPlacaSascar("GBZ0C63-2")).toBe("GBZ0C63");
+    expect(normalizarPlacaSascar("fvn5e18-1")).toBe("FVN5E18");
+    expect(normalizarPlacaSascar("ABC-1D23")).toBe("ABC1D23");
+    expect(veiculoDoItem({ placa: "BZL8E68-3", idVeiculo: 9, descricao: "SASMDT SAT COM TELEMETRIA" })).toEqual({ placa: "BZL8E68", id_veiculo: 9, modelo: "", marca: "" });
+  });
+  it("posição do sincronismo: KM, data e local; zeros viram vazio", () => {
+    expect(posicaoDoPainel({ odometro: 512558, data: "2026-12-18 14:37", cidade: "Guarulhos", uf: "SP", lat: -23.46, lng: -46.49 }))
+      .toEqual({ km: 512558, em: "2026-12-18 14:37", cidade: "Guarulhos", uf: "SP", lat: -23.46, lng: -46.49 });
+    expect(posicaoDoPainel({ odometro: 0, data: "x", lat: 0, lng: 0 })).toMatchObject({ km: null, lat: null, lng: null });
+    expect(posicaoDoPainel(undefined)).toBeNull();
   });
   it("sem modelo informado, devolve vazio (não inventa)", () => {
     expect(veiculoDoItem({ placa: "XYZ9876", idVeiculo: 3 })?.modelo).toBe("");

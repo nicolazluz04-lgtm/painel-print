@@ -8,7 +8,9 @@ import { pendenciaAbertura } from "../domain/abertura";
 import { carregarMatriz, complementoObrigatorio, GRUPOS_DEFEITO, ocorrenciaDoGrupo, rotuloComplemento, type MatrizDefeitos } from "../domain/defeitos";
 import { FILIAIS_PRINT } from "../domain/filiais";
 import { normalizarPlaca, placaValida } from "../domain/regras";
-import { type Carga, type Prioridade } from "../domain/tipos";
+import { type Carga, type Desenho, type Prioridade } from "../domain/tipos";
+import { desenhoDaTipologia, desenhoDoModelo, TIPOLOGIAS_PRINCIPAIS } from "../domain/tipologia";
+import { FiguraVeiculo } from "./VehicleIcon";
 import { useSOS } from "../data/store";
 import { km as fmtKm } from "../lib/formato";
 import { coordenadaValida, minhaLocalizacao } from "../lib/geo";
@@ -47,7 +49,7 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
   const [kmTravado, setKmTravado] = useState(false);
   const [matriz, setMatriz] = useState<MatrizDefeitos | null>(null);
   const [listaAberta, setListaAberta] = useState(false);
-  const digitou = useRef({ modelo: false, marca: false, ocorrencia: false });
+  const digitou = useRef({ modelo: false, marca: false, ocorrencia: false, tipo: false });
   const set = (x: Partial<typeof form>) => setForm((a) => ({ ...a, ...x }));
 
   useEffect(() => { carregarMatriz().then(setMatriz).catch(() => setErro("Não foi possível carregar a Matriz de Defeitos.")); }, []);
@@ -69,6 +71,7 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
   useEffect(() => {
     setForm((a) => ({ ...a, modelo: digitou.current.modelo ? a.modelo : "", marca: digitou.current.marca ? a.marca : "", km: "" }));
     setKmTravado(false);
+    digitou.current.tipo = false;
     if (!valida) { setSascar({ tipo: "ocioso" }); return; }
     let vivo = true;
     setSascar({ tipo: "buscando" });
@@ -97,12 +100,35 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
     if (!veiculo) return;
     const mot = dados.motoristas.find((m) => m.id === veiculo.motorista_id);
     setForm((a) => ({
-      ...a, tipo_veiculo_id: veiculo.tipo_veiculo_id || a.tipo_veiculo_id,
+      ...a,
       filial_id: eu.perfil === "filial" ? a.filial_id : (veiculo.filial_id && filiais.some((f) => f.id === veiculo.filial_id) ? veiculo.filial_id : a.filial_id),
       motorista_nome: a.motorista_nome || mot?.nome || "", motorista_telefone: a.motorista_telefone || mot?.telefone || "",
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [veiculo?.id]);
+
+  // Tipologia automática (figura do card): cadastro da placa → última O.S. da placa → O.S. do painel antigo → modelo.
+  const tipoDoDesenho = (d: Desenho | null) => (d ? dados.tipos_veiculo.find((t) => t.desenho === d)?.id ?? "" : "");
+  const consulta = sascar.tipo === "ok" ? sascar.r : null;
+  const sugestaoTipo = useMemo(() => {
+    if (!valida) return null;
+    if (veiculo?.tipo_veiculo_id) return { id: veiculo.tipo_veiculo_id, origem: "do cadastro da placa" };
+    const ant = dados.chamados.filter((c) => c.placa === p && c.tipo_veiculo_id).sort((a, b) => b.aberto_em.localeCompare(a.aberto_em))[0];
+    if (ant) return { id: ant.tipo_veiculo_id!, origem: `da O.S. #${ant.numero} desta placa` };
+    const antigo = tipoDoDesenho(desenhoDaTipologia(consulta?.tipologia));
+    if (antigo) return { id: antigo, origem: "da O.S. do painel antigo" };
+    const peloModelo = tipoDoDesenho(desenhoDoModelo(form.modelo, form.marca));
+    if (peloModelo) return { id: peloModelo, origem: `pelo modelo "${form.modelo.trim()}"` };
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valida, p, veiculo?.tipo_veiculo_id, dados.chamados, dados.tipos_veiculo, consulta?.tipologia, form.modelo, form.marca]);
+  useEffect(() => {
+    if (!digitou.current.tipo) setForm((a) => ({ ...a, tipo_veiculo_id: sugestaoTipo?.id ?? "" }));
+  }, [sugestaoTipo?.id]);
+  function escolherTipo(id: string) { digitou.current.tipo = true; set({ tipo_veiculo_id: id }); }
+  const principais = TIPOLOGIAS_PRINCIPAIS.map((t) => ({ ...t, tv: dados.tipos_veiculo.find((x) => x.desenho === t.desenho) })).filter((t) => t.tv);
+  const outros = dados.tipos_veiculo.filter((t) => !principais.some((x) => x.tv!.id === t.id));
+  const tipoAuto = !digitou.current.tipo && !!sugestaoTipo && form.tipo_veiculo_id === sugestaoTipo.id;
 
   // Matriz de Defeitos (mesma lógica do painel antigo).
   const g = matriz && form.grupo_defeito ? matriz.matriz[form.grupo_defeito] : null;
@@ -190,6 +216,22 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
         <div className={`os-sascar ${sascar.tipo}`} role="status" aria-live="polite"><ResumoSascar estado={sascar} valida={valida} /></div>
         {abertoNaPlaca && <p className="nota-alerta">Já existe a O.S. <a href={`#/chamados/${abertoNaPlaca.id}`} onClick={aoFechar}>#{abertoNaPlaca.numero}</a> em aberto para esta placa.</p>}
 
+        <div className="os-tipologia">
+          <span className="campo-rotulo">Tipologia do veículo{form.tipo_veiculo_id && <span className={`os-etq ${tipoAuto ? "etq-automatico" : "etq-manual"}`}>{tipoAuto ? "AUTOMÁTICO" : "MANUAL"}</span>}</span>
+          <div className="os-tipos" role="radiogroup" aria-label="Tipologia do veículo">
+            {principais.map((t) => (
+              <button type="button" key={t.desenho} role="radio" aria-checked={form.tipo_veiculo_id === t.tv!.id} className={`os-tipo${form.tipo_veiculo_id === t.tv!.id ? " ativo" : ""}`} onClick={() => escolherTipo(t.tv!.id)}>
+                <FiguraVeiculo desenho={t.desenho} largura={96} titulo={t.nome} /><strong>{t.nome}</strong>
+              </button>
+            ))}
+            <select aria-label="Outro tipo de veículo" className={`os-tipo-outro${outros.some((t) => t.id === form.tipo_veiculo_id) ? " ativo" : ""}`}
+              value={outros.some((t) => t.id === form.tipo_veiculo_id) ? form.tipo_veiculo_id : ""} onChange={(e) => escolherTipo(e.target.value)}>
+              <option value="">Outro tipo…</option>{outros.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+            </select>
+          </div>
+          <small className="campo-dica">{tipoAuto ? `Escolhida automaticamente ${sugestaoTipo!.origem} (pode trocar)` : form.tipo_veiculo_id ? "Escolhida por você" : valida ? "Não deu para identificar pela placa: toque na figura certa" : "Vem automática pela placa: cadastro, O.S. anteriores ou modelo"}</small>
+        </div>
+
         <fieldset className="os-defeito">
           <legend>Defeito (Matriz de Defeitos)</legend>
           <div className="os-grade-2">
@@ -219,10 +261,8 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
           )}
         </fieldset>
 
-        <div className="os-grade-3">
+        <div className="os-grade-2">
           <CampoOS rotulo="Modelo" etiqueta="AUTOMÁTICO"><input value={form.modelo} onChange={(e) => { digitou.current.modelo = true; set({ modelo: e.target.value }); }} /></CampoOS>
-          <CampoOS rotulo="Tipo de veículo"><select value={form.tipo_veiculo_id} onChange={(e) => set({ tipo_veiculo_id: e.target.value })}>
-            <option value="">—</option>{dados.tipos_veiculo.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</select></CampoOS>
           <CampoOS rotulo="Marca" etiqueta="AUTOMÁTICO"><input value={form.marca} onChange={(e) => { digitou.current.marca = true; set({ marca: e.target.value }); }} /></CampoOS>
         </div>
 

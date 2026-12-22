@@ -1,3 +1,4 @@
+import { desenhoDoModelo } from "../domain/tipologia";
 // Junta o chamado com os nomes, a cor do atendente, o monitoramento de tempo e a última posição.
 import { useMemo, useState } from "react";
 import { monitorar, type Monitoramento, type NivelAlerta } from "../domain/alertas";
@@ -21,6 +22,13 @@ export interface ChamadoVisao {
   posicao: PosicaoVisao | null;
 }
 
+/** Chamado sem tipologia gravada: deduz pelo modelo/marca para mostrar a figura certa (Cavalo, Carreta, Truck, Van). */
+function tipoPeloModelo(c: Chamado, d: Dados) {
+  if (c.tipo_veiculo_id) return undefined;
+  const des = desenhoDoModelo(c.modelo ?? "", c.marca ?? "");
+  return des ? d.tipos_veiculo.find((t) => t.desenho === des) : undefined;
+}
+
 export function montarVisao(chamados: Chamado[], d: Dados, agora: Date): ChamadoVisao[] {
   const ultimaPos = new Map<string, PosicaoVisao>();
   for (const p of d.posicoes) {
@@ -33,7 +41,7 @@ export function montarVisao(chamados: Chamado[], d: Dados, agora: Date): Chamado
     return {
       c, atendente, cor: atendente?.cor ?? COR_SEM_RESPONSAVEL,
       filial: d.filiais.find((f) => f.id === c.filial_id),
-      tipoVeiculo: d.tipos_veiculo.find((t) => t.id === c.tipo_veiculo_id),
+      tipoVeiculo: d.tipos_veiculo.find((t) => t.id === c.tipo_veiculo_id) ?? tipoPeloModelo(c, d),
       ocorrencia: d.tipos_ocorrencia.find((t) => t.id === c.tipo_ocorrencia_id),
       mon: monitorar(c, d.config, agora),
       situacao: situacao(c),

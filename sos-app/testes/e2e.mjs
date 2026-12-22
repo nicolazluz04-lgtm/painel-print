@@ -153,6 +153,10 @@ assert.ok((await janela.getByLabel("Modelo").inputValue()).length > 1, "modelo p
 assert.ok(Number(await janela.getByLabel("Quilometragem").inputValue()) > 0, "KM preenchido pela consulta");
 assert.ok(await janela.getByLabel("Quilometragem").evaluate((e) => e.readOnly), "KM travado quando vem do odômetro");
 assert.equal(await janela.locator('.os-filial[aria-checked="true"]').count(), 1, "filial vem do cadastro do veículo");
+const tipoCad = await p.evaluate((pl) => { const d = JSON.parse(localStorage.getItem("gestao-sos-demo-v5")); const v = d.veiculos.find((x) => x.placa === pl); return d.tipos_veiculo.find((t) => t.id === v.tipo_veiculo_id); }, placaDemo);
+assert.match(await janela.locator(".os-tipologia").innerText(), /AUTOMÁTICO[\s\S]*do cadastro da placa/);
+if (["cavalo", "carreta", "caminhao", "van"].includes(tipoCad.desenho)) assert.equal(await janela.locator('.os-tipo[aria-checked="true"]').count(), 1, "figura do cadastro marcada");
+else assert.equal(await janela.getByLabel("Outro tipo de veículo").inputValue(), tipoCad.id);
 await foto(p, "04a-abrir-os-sascar");
 await janela.getByLabel("Placa *").fill("TST1A23");
 await janela.locator(".os-sascar.ok", { hasText: "não encontrada" }).waitFor();
@@ -160,6 +164,10 @@ assert.equal(await janela.getByLabel("Modelo").inputValue(), "", "placa nova lim
 assert.ok(!(await janela.getByLabel("Quilometragem").evaluate((e) => e.readOnly)), "sem leitura da Sascar o KM é digitado");
 await janela.getByLabel("Modelo").fill("FH 540");
 await janela.getByLabel("Marca").fill("Volvo");
+await janela.locator('.os-tipo[aria-checked="true"]', { hasText: "Cavalo" }).waitFor();
+assert.match(await janela.locator(".os-tipologia").innerText(), /AUTOMÁTICO[\s\S]*pelo modelo "FH 540"/);
+await janela.getByRole("radio", { name: /Truck/ }).click();
+assert.match(await janela.locator(".os-tipologia").innerText(), /MANUAL[\s\S]*Escolhida por você/);
 await janela.getByLabel("Quilometragem").fill("512345");
 await janela.getByRole("radio", { name: "Carregado" }).click();
 await janela.getByRole("radio", { name: /Recife/ }).click();
@@ -174,7 +182,8 @@ await criar.click();
 assert.match(await janela.locator(".erro-texto").innerText(), /complemento/);
 await janela.getByLabel("Posição *").fill("1º eixo lado esquerdo");
 assert.match(await janela.innerText(), /Código do defeito: 70\.02/);
-await janela.getByLabel("Tipo de veículo").selectOption({ label: "Cavalo mecânico" });
+await janela.getByRole("radio", { name: /Cavalo/ }).click();
+assert.equal(await janela.locator('.os-tipo[aria-checked="true"]').innerText(), "Cavalo");
 await janela.getByLabel("Motorista", { exact: true }).fill("Motorista Teste");
 await janela.getByText("Mais detalhes · local, GPS e fotos").click();
 await janela.getByRole("button", { name: /Usar a localização/ }).click();
@@ -190,6 +199,7 @@ assert.match(await p.locator(".linha-tempo").innerText(), /Chamado aberto/);
 const dadosOS = await p.locator(".bloco", { hasText: "Dados do chamado" }).innerText();
 assert.match(dadosOS, /FH 540 \| Volvo/); assert.match(dadosOS, /BOR › Pneu dianteiro › Estourado \(1º eixo lado esquerdo\) · código 70\.02/); assert.match(dadosOS, /Carregado/i); assert.match(dadosOS, /512\.345 km/); assert.match(dadosOS, /Recife/);
 assert.match(await p.locator(".bloco", { hasText: "Fotos e documentos" }).innerText(), /foto\.png/);
+assert.equal(await p.locator("img.veic-cavalo").count() > 0, true, "figura de cavalo no chamado");
 ok("Nova Ordem de Serviço (formato do painel antigo): carregado/vazio, placa → Sascar (modelo, marca, KM travado), Matriz de Defeitos, 14 filiais, #1023 com localização e anexo");
 
 // atribuir responsável → contorno muda de cor

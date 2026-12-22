@@ -3,9 +3,10 @@
 //    Não consome a fila de posições da Sascar e responde na hora.
 //  · Modelo e marca: a conta da Sascar NÃO informa (o campo "descricao" é o rastreador). Vêm do cadastro de veículos
 //    da Gestão SOS; sem cadastro, do último chamado da placa; sem chamado, da última O.S. do painel antigo.
+//  · Tipologia (figura do card): a da última O.S. da placa no painel antigo; a tela completa pelo cadastro e pelo modelo.
 //  · "Está na Sascar": lista de veículos da conta (cache de 24 h em sos_sascar_frota; credenciais no Vault).
 // Quem pode: qualquer pessoa cadastrada e ativa na Gestão SOS (sos_membro()).
-// POST { placa } → { encontrado, na_sascar, placa, modelo, marca, modelo_fonte, km, km_em, cidade, uf, lat, lng, fonte }
+// POST { placa } → { encontrado, na_sascar, placa, modelo, marca, modelo_fonte, tipologia, km, km_em, cidade, uf, lat, lng, fonte }
 import { barrar, comoUsuario, json, servico } from "../_sos/http.ts";
 import { envelope, faltaSoap, itensDaResposta, normalizarPlacaSascar, posicaoDoPainel, veiculoDoItem, WS_SASCAR, type VeiculoSascar } from "../_sos/sascar.ts";
 
@@ -63,6 +64,12 @@ async function modeloDaPlaca(sb: SB, placa: string): Promise<{ modelo: string; m
   return { modelo: "", marca: "", fonte: "" };
 }
 
+/** Tipologia da última O.S. da placa no painel antigo (cavalo, truck, van, carreta), para a figura do card. */
+async function tipologiaDoPainelAntigo(sb: SB, placa: string): Promise<string> {
+  const os = (await sb.from("kv").select("data").eq("collection", "ordens").eq("data->>placa", placa).neq("data->>tipo_veiculo", "").order("data->>data", { ascending: false }).limit(1).maybeSingle()).data;
+  return String((os?.data as { tipo_veiculo?: string } | undefined)?.tipo_veiculo ?? "").slice(0, 40);
+}
+
 Deno.serve(async (req) => {
   const p = barrar(req); if (p) return p;
   if (req.method !== "POST") return json(req, { erro: "Método não permitido." }, 405);
@@ -77,10 +84,10 @@ Deno.serve(async (req) => {
   try {
     const kv = (await sb.from("kv").select("data").eq("collection", "sascar_pos").eq("id", "main").maybeSingle()).data;
     const pos = posicaoDoPainel(((kv?.data as { data?: Record<string, Record<string, unknown>> } | null)?.data ?? {})[placa]);
-    const [mod, conta] = await Promise.all([modeloDaPlaca(sb, placa), pos ? Promise.resolve(true) : naSascar(sb, placa)]);
+    const [mod, conta, tipologia] = await Promise.all([modeloDaPlaca(sb, placa), pos ? Promise.resolve(true) : naSascar(sb, placa), tipologiaDoPainelAntigo(sb, placa).catch(() => "")]);
     return json(req, {
       encontrado: !!pos || conta === true || !!mod.modelo, na_sascar: !!pos || conta === true, placa,
-      modelo: mod.modelo, marca: mod.marca, modelo_fonte: mod.fonte,
+      modelo: mod.modelo, marca: mod.marca, modelo_fonte: mod.fonte, tipologia,
       km: pos?.km ?? null, km_em: pos?.em || null, cidade: pos?.cidade ?? "", uf: pos?.uf ?? "", lat: pos?.lat ?? null, lng: pos?.lng ?? null,
       fonte: "sascar",
     });

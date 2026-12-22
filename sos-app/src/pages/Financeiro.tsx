@@ -5,6 +5,7 @@ import { ListaAnexos } from "../components/Anexos";
 import { ModalDecisao } from "../components/Pagamentos";
 import { Vazio } from "../components/ui";
 import { FiguraVeiculo } from "../components/VehicleIcon";
+import { desenhoDoModelo } from "../domain/tipologia";
 import { DOCUMENTOS_PAGAMENTO, NOME_PIX, NOME_STATUS_PAGAMENTO, type AcaoPagamento } from "../domain/financeiro";
 import { podeDecidirPagamento, podeVerPagamento } from "../domain/permissoes";
 import { formatarPlaca, nomeEtapa } from "../domain/regras";
@@ -55,7 +56,7 @@ export function Financeiro() {
           {lista.map((p) => {
             const c = dados.chamados.find((x) => x.id === p.chamado_id);
             const v = dados.veiculos.find((x) => x.placa === p.placa);
-            const tipo = dados.tipos_veiculo.find((t) => t.id === (c?.tipo_veiculo_id ?? v?.tipo_veiculo_id));
+            const tipo = dados.tipos_veiculo.find((t) => t.id === (c?.tipo_veiculo_id ?? v?.tipo_veiculo_id)) ?? dados.tipos_veiculo.find((t) => t.desenho === desenhoDoModelo(c?.modelo ?? "", c?.marca ?? ""));
             const filial = dados.filiais.find((x) => x.id === c?.filial_id);
             const ocorr = dados.tipos_ocorrencia.find((x) => x.id === c?.tipo_ocorrencia_id);
             const atendente = dados.usuarios.find((u) => u.id === c?.atendente_id);

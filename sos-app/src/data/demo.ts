@@ -103,9 +103,11 @@ export function criarDemo(usuario: Usuario): Armazenamento {
       const c: Chamado = { ...n, id: novoId(), numero, aberto_em: agora, aberto_por: usuario.id, etapa: "aberto", ultima_valida_em: agora,
         espera_ate: null, espera_motivo: null, liberado_em: null, encerrado_em: null, atendente_id: null };
       d.chamados.unshift(c);
-      d.atualizacoes.push({ id: novoId(), chamado_id: c.id, tipo: "etapa", etapa: "aberto", descricao: `Chamado aberto: ${c.descricao}`, usuario_id: usuario.id,
-        usuario_nome: usuario.nome, criado_em: agora, lat: c.lat, lng: c.lng, valida: true, corrige_id: null, espera_ate: null, atendente_id: null });
+      const primeiro: Atualizacao = { id: novoId(), chamado_id: c.id, tipo: "etapa", etapa: "aberto", descricao: `Chamado aberto: ${c.descricao}`, usuario_id: usuario.id,
+        usuario_nome: usuario.nome, criado_em: agora, lat: c.lat, lng: c.lng, valida: true, corrige_id: null, espera_ate: null, atendente_id: null };
+      d.atualizacoes.push(primeiro);
       auditar("inserir", "chamados", c.id, null, c);
+      auditar("inserir", "atualizacoes", primeiro.id, null, primeiro);
       notificar(null, c);
       gravar(d);
       // A atribuição inicial (se houver) vira registro na linha do tempo, como qualquer troca de responsável.
@@ -125,6 +127,7 @@ export function criarDemo(usuario: Usuario): Armazenamento {
       const reg: Atualizacao = { id: novoId(), chamado_id: chamadoId, tipo: a.tipo, etapa: a.etapa ?? null, descricao, usuario_id: usuario.id, usuario_nome: usuario.nome,
         criado_em: agora.toISOString(), lat: a.lat ?? null, lng: a.lng ?? null, valida, corrige_id: a.corrige_id ?? null, espera_ate, atendente_id: a.atendente_id ?? null };
       d.atualizacoes.push(reg);
+      auditar("inserir", "atualizacoes", reg.id, null, reg); // igual ao gatilho do banco (sos_atualizacoes_aud)
       if (Object.keys(patch).length) {
         d.chamados[i] = { ...antes, ...patch };
         auditar("alterar", "chamados", chamadoId, antes, d.chamados[i]);

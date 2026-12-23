@@ -13,11 +13,18 @@ const DESENHOS: Record<Desenho, React.JSX.Element> = {
       <path d="M38 8 V25" />{roda(14)}{roda(49)}
     </>
   ),
-  caminhao: (
+  toco: (
     <>
       <path d="M3 22 V6 H38 V22 Z" /><path d="M38 22 V10 H50 L57 16 V25 H55" /><path d="M42 12 H49 L53 16 H42 Z" />
       <path d="M3 22 V25 H7" /><path d="M15 25 H41" /><path d="M38 6 V22" /><path d="M8 6 V22 M28 6 V22" strokeDasharray="1 2" />
       {roda(11)}{roda(47)}
+    </>
+  ),
+  caminhao: (
+    <>
+      <path d="M3 22 V6 H38 V22 Z" /><path d="M38 22 V10 H50 L57 16 V25 H55" /><path d="M42 12 H49 L53 16 H42 Z" />
+      <path d="M3 22 V25 H5" /><path d="M23 25 H41" /><path d="M38 6 V22" /><path d="M8 6 V22 M28 6 V22" strokeDasharray="1 2" />
+      {roda(9)}{roda(19)}{roda(47)}
     </>
   ),
   cavalo: (
@@ -77,12 +84,12 @@ export function VehicleIcon({ desenho, largura = 64, titulo }: { desenho: Desenh
 }
 
 export const DESENHOS_DISPONIVEIS: { id: Desenho; nome: string }[] = [
-  { id: "van", nome: "Van" }, { id: "caminhao", nome: "Caminhão" }, { id: "cavalo", nome: "Cavalo mecânico" }, { id: "carreta", nome: "Carreta" },
+  { id: "van", nome: "Van" }, { id: "toco", nome: "Toco (2 eixos)" }, { id: "caminhao", nome: "Truck (3 eixos)" }, { id: "cavalo", nome: "Cavalo mecânico" }, { id: "carreta", nome: "Carreta" },
   { id: "guincho", nome: "Guincho" }, { id: "prancha", nome: "Prancha" }, { id: "leve", nome: "Veículo leve" }, { id: "onibus", nome: "Ônibus" },
 ];
 
 /** Desenhos do painel antigo (traço preto, fundo transparente). Os tipos sem desenho próprio lá usam o traço acima. */
-const FOTO: Partial<Record<Desenho, string>> = { cavalo: "cavalo", carreta: "carreta", prancha: "carreta", caminhao: "truck", guincho: "truck", van: "van" };
+const FOTO: Partial<Record<Desenho, string>> = { cavalo: "cavalo", carreta: "carreta", prancha: "carreta", toco: "toco", caminhao: "truck", guincho: "toco", van: "van" };
 
 export function FiguraVeiculo({ desenho, largura = 120, titulo }: { desenho: Desenho | null | undefined; largura?: number; titulo?: string }) {
   const f = FOTO[desenho ?? "caminhao"];

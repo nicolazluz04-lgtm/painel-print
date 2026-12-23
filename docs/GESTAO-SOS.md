@@ -171,3 +171,14 @@ URL=http://localhost:5180/ node testes/e2e.mjs      # navegação, filtros, cada
 ```
 Banco: `PGHOST=<socket> PGPORT=<porta> bash supabase/testes/rodar.sh` testa as migrações num PostgreSQL local descartável
 (permissões por perfil, histórico imutável, relógio de inatividade, notificações).
+
+## Tipologia na abertura de O.S.
+
+Cinco figuras em destaque, nesta ordem: **Van, Toco (2 eixos), Truck (3 eixos), Carreta e Cavalo** (outros tipos no seletor ao lado).
+A figura é marcada sozinha: cadastro da placa → último chamado da placa → O.S. do painel antigo → modelo
+(ex.: "Atego 1719" ou "13.190" → Toco; "24.280", "6x2" → Truck; "Actros", "FH", "A4X2", "Tractor" → Cavalo; `domain/tipologia.ts`).
+O Toco precisa da migração `110_sos_tipologia_toco.sql` no banco.
+
+KM e modelo automáticos: ao digitar a placa, a função `sos-sascar-veiculo` devolve o KM do odômetro da Sascar (última posição,
+atualizada a cada ~2 min) e o modelo/marca do cadastro, do último chamado ou da O.S. do painel antigo (a conta da Sascar não informa modelo).
+

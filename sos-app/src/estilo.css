@@ -994,7 +994,7 @@ input[readonly] { background: var(--superficie-2); color: var(--texto-2); cursor
 
 /* ── Abertura de O.S.: tipologia por figura (Cavalo, Carreta, Truck, Van) ── */
 .os-tipologia { display: grid; gap: 6px; }
-.os-tipos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(120px, 1fr); gap: 8px; align-items: stretch; }
+.os-tipos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(120px, 1fr); gap: 8px; align-items: stretch; }
 .os-tipo { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 92px; padding: 8px 6px; border-radius: 10px; border: 1.5px solid var(--borda-forte); background: var(--superficie); color: var(--texto); cursor: pointer; }
 .os-tipo strong { font-size: 13px; }
 .os-tipo img, .os-tipo svg { max-width: 100%; height: 44px; object-fit: contain; opacity: .55; }
@@ -1007,6 +1007,7 @@ input[readonly] { background: var(--superficie-2); color: var(--texto-2); cursor
 .os-tipo-outro.ativo { border-color: var(--primaria); box-shadow: 0 0 0 2px rgba(20,110,31,.22); }
 @media (max-width: 640px) { .os-tipos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .os-tipo-outro { grid-column: 1 / -1; } }
 [data-tema="escuro"] .os-tipo.ativo { background: #12301c; }
+[data-tema="escuro"] .os-tipo.ativo strong { color: #7FD69A; }
 [data-tema="escuro"] .os-tipo-outro { background: var(--superficie-2); color: var(--texto); }
 
 /* ── Liberação: forma de pagamento obrigatória ── */

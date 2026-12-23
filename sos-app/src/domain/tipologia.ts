@@ -1,10 +1,10 @@
-// Tipologia do veículo (Cavalo, Carreta, Truck, Van…) para a figura do card e da abertura de O.S.
+// Tipologia do veículo (Van, Toco, Truck, Carreta, Cavalo…) para a figura do card e da abertura de O.S.
 // Quando a placa não tem cadastro, a tipologia é deduzida do texto do modelo/marca ou da O.S. do painel antigo.
 import type { Desenho } from "./tipos";
 
 /** Tipologias em destaque na abertura (as do painel antigo), na ordem dos botões. */
 export const TIPOLOGIAS_PRINCIPAIS: { desenho: Desenho; nome: string }[] = [
-  { desenho: "cavalo", nome: "Cavalo" }, { desenho: "carreta", nome: "Carreta" }, { desenho: "caminhao", nome: "Truck" }, { desenho: "van", nome: "Van" },
+  { desenho: "van", nome: "Van" }, { desenho: "toco", nome: "Toco" }, { desenho: "caminhao", nome: "Truck" }, { desenho: "carreta", nome: "Carreta" }, { desenho: "cavalo", nome: "Cavalo" },
 ];
 
 const sem = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -20,7 +20,8 @@ export function desenhoDaTipologia(t: string | null | undefined): Desenho | null
   if (/van|furgao|utilitario/.test(x)) return "van";
   if (/onibus/.test(x)) return "onibus";
   if (/leve|passeio|pick.?up|picape/.test(x)) return "leve";
-  if (/truck|caminhao|toco|3\/4|vuc/.test(x)) return "caminhao";
+  if (/toco|3\/4|vuc|4x2/.test(x)) return "toco";
+  if (/truck|caminhao|6x[24]|8x[24]/.test(x)) return "caminhao";
   return null;
 }
 
@@ -36,6 +37,13 @@ export function desenhoDoModelo(modelo: string, marca = ""): Desenho | null {
   if (/strada|saveiro|montana|hilux|s10|ranger|toro|amarok|fiorino|gol\b|uno\b|onix/.test(m)) return "leve";
   // Cavalo mecânico: "tractor/trator/cavalo", sufixo "ctc", Scania "A4X2/A6X2", e linhas rodoviárias de cavalo.
   if (/tractor|trator|cavalo|\bctc\b|\ba ?[46]x[24]\b|actros|axor|\bfh ?\d|\bfm ?\d|stralis|s-?way|\br ?\d{3}\b|\bg ?\d{3} ?a|\bp ?\d{3} ?a|tgx|xf ?\d|meteor/.test(m)) return "cavalo";
-  if (/atego|accelo|delivery|constellation|cargo|\bvm ?\d|\bvw ?\d|\d{1,2}[.-]\d{3}|\b6x[24]\b|\b8x[24]\b|tector|vertis|\bp ?\d{3}\b|\bg ?\d{3}\b|truck|toco|caminhao/.test(m)) return "caminhao";
+  // Rígidos: Toco (2 eixos) ou Truck (3+ eixos). Pelo eixo escrito; senão pelo peso bruto do nome (13.190 → toco; 24.280 → truck).
+  if (/\btoco\b|3\/4|\bvuc\b|accelo|delivery|\b4x2\b/.test(m)) return "toco";
+  if (/\btruck\b|\b6x[24]\b|\b8x[24]\b|bitruck/.test(m)) return "caminhao";
+  // VW/Ford "13.190", "24-280"; Mercedes "1719", "2430" (dois primeiros dígitos = toneladas)
+  const pbt = m.match(/\b(\d{1,2})[.-]\d{3}\b/) ?? m.match(/\b(\d{2})\d{2}\b/);
+  if (pbt && /atego|constellation|cargo|worker|\bvw\b|volkswagen|mercedes|\bmb\b|ford|tector|vertis|\d{1,2}[.-]\d{3}/.test(m)) return Number(pbt[1]) >= 20 ? "caminhao" : "toco";
+  if (/\bvm ?\d/.test(m)) return "caminhao";
+  if (/atego|accelo|constellation|cargo|tector|vertis|\bvw ?\d|\bp ?\d{3}\b|\bg ?\d{3}\b|caminhao/.test(m)) return "toco";
   return null;
 }

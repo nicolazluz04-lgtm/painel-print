@@ -10,7 +10,8 @@ function rng(seed: number) { return () => ((seed = (seed * 1664525 + 1013904223)
 
 export const TIPOS_VEICULO: { id: string; nome: string; desenho: Desenho }[] = [
   { id: "tv-van", nome: "Van", desenho: "van" },
-  { id: "tv-caminhao", nome: "Caminhão", desenho: "caminhao" },
+  { id: "tv-toco", nome: "Toco", desenho: "toco" },
+  { id: "tv-caminhao", nome: "Truck", desenho: "caminhao" },
   { id: "tv-cavalo", nome: "Cavalo mecânico", desenho: "cavalo" },
   { id: "tv-carreta", nome: "Carreta", desenho: "carreta" },
   { id: "tv-guincho", nome: "Guincho", desenho: "guincho" },

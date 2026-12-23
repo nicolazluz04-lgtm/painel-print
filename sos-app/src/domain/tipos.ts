@@ -26,7 +26,7 @@ export interface Marca { id: string; nome: string; }
 export interface Modelo { id: string; marca_id: string; nome: string; tipo_veiculo_id: string | null; }
 
 /** Desenhos disponíveis para os tipos de veículo (componente VehicleIcon). */
-export type Desenho = "van" | "caminhao" | "cavalo" | "carreta" | "guincho" | "prancha" | "leve" | "onibus";
+export type Desenho = "van" | "toco" | "caminhao" | "cavalo" | "carreta" | "guincho" | "prancha" | "leve" | "onibus";
 export interface TipoVeiculo { id: string; nome: string; desenho: Desenho; }
 
 export type SituacaoVeiculo = "ativo" | "manutencao" | "inativo";

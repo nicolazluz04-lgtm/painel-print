@@ -1,7 +1,7 @@
 // Modelo de dados do Sistema de Gestão SOS.
 // Os mesmos nomes de campo são usados no banco (supabase/migrations/1xx_sos_*.sql) e no modo demonstração.
 
-export type Perfil = "supervisor" | "adm" | "equipe" | "filial" | "financeiro";
+export type Perfil = "supervisor" | "adm" | "equipe" | "filial";
 
 export interface Usuario {
   id: string;
@@ -134,42 +134,6 @@ export interface Atualizacao {
   atendente_id: string | null;
 }
 
-/** Solicitação de pagamento ao prestador (aba Financeiro). Nasce quando o veículo é liberado. */
-export type StatusPagamento = "pendente" | "aprovado" | "pago" | "recusado";
-export type TipoPix = "cpf" | "cnpj" | "email" | "telefone" | "aleatoria";
-export interface Pagamento {
-  id: string;
-  numero: number;
-  chamado_id: string;
-  placa: string;
-  solicitante_id: string | null;
-  solicitante_nome: string;
-  criado_em: string;
-  prestador_nome: string;
-  prestador_documento: string;
-  prestador_telefone: string;
-  servico: string;
-  valor: number;
-  categoria_id: string | null;
-  /** Faturado: paga por boleto/nota no vencimento. Não faturado: paga por PIX. */
-  faturado: boolean;
-  pix_tipo: TipoPix | null;
-  pix_chave: string;
-  vencimento: string | null;
-  /** Faturado: prazo em dias (o vencimento é a data da solicitação + dias). */
-  dias_faturado?: number | null;
-  nota_fiscal: string;
-  pedido_compra: string;
-  observacao: string;
-  status: StatusPagamento;
-  decidido_por: string | null;
-  decidido_em: string | null;
-  motivo: string;
-  pago_em: string | null;
-  custo_id: string | null;
-  demo?: boolean;
-}
-
 export interface Anexo {
   id: string;
   chamado_id: string | null;
@@ -267,7 +231,6 @@ export interface Dados {
   anexos: Anexo[];
   reportes: Reporte[];
   custos: Custo[];
-  pagamentos: Pagamento[];
   posicoes: Posicao[];
   notificacoes: Notificacao[];
   auditoria: Auditoria[];

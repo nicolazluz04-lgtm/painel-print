@@ -1008,3 +1008,16 @@ input[readonly] { background: var(--superficie-2); color: var(--texto-2); cursor
 @media (max-width: 640px) { .os-tipos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .os-tipo-outro { grid-column: 1 / -1; } }
 [data-tema="escuro"] .os-tipo.ativo { background: #12301c; }
 [data-tema="escuro"] .os-tipo-outro { background: var(--superficie-2); color: var(--texto); }
+
+/* ── Liberação: forma de pagamento obrigatória ── */
+.lib-pag { border: 1px solid var(--borda-forte); border-radius: 10px; padding: 10px 12px 12px; margin: 10px 0; display: grid; gap: 10px; }
+.lib-pag legend { font-weight: 700; font-size: 13px; padding: 0 4px; }
+.lib-modos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lib-modos button { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--borda-forte); background: var(--superficie); color: var(--texto); cursor: pointer; }
+.lib-modos button small { color: var(--texto-3); font-size: 12px; }
+.lib-modos button.ativo { border-color: var(--primaria); background: #EEF7EF; box-shadow: 0 0 0 2px rgba(20,110,31,.22); }
+.lib-dias { display: flex; flex-wrap: wrap; gap: 6px; }
+.lib-pix { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; }
+@media (max-width: 560px) { .lib-pix { grid-template-columns: 1fr; } }
+[data-tema="escuro"] .lib-modos button.ativo { background: #12301c; }
+[data-tema="escuro"] .lib-modos button:not(.ativo) { background: var(--superficie-2); }

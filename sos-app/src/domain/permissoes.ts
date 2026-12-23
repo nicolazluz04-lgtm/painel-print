@@ -2,20 +2,19 @@
 // aqui ela serve para esconder o que o perfil não usa e para o modo demonstração recusar a gravação.
 import type { Chamado, Perfil, Usuario } from "./tipos";
 
-export type Tela = "dashboard" | "mapa" | "chamados" | "cadastros" | "relatorios" | "notificacoes" | "auditoria" | "configuracoes" | "financeiro";
+export type Tela = "dashboard" | "mapa" | "chamados" | "cadastros" | "relatorios" | "notificacoes" | "auditoria" | "configuracoes";
 
-const TODAS: Tela[] = ["dashboard", "mapa", "chamados", "financeiro", "cadastros", "relatorios", "notificacoes", "auditoria", "configuracoes"];
+const TODAS: Tela[] = ["dashboard", "mapa", "chamados", "cadastros", "relatorios", "notificacoes", "auditoria", "configuracoes"];
 const TELAS: Record<Perfil, Tela[]> = {
   supervisor: TODAS,
   adm: TODAS,
   equipe: TODAS,
-  financeiro: ["financeiro", ...TODAS.filter((t) => t !== "financeiro")],
   filial: ["dashboard", "mapa", "chamados"],
 };
 
 /** Supervisor e Administrador: além de ver e editar tudo, são os únicos que EXCLUEM e que definem acessos (usuários e senhas). */
 export function ehGestor(u: Usuario) { return u.perfil === "supervisor" || u.perfil === "adm"; }
-/** Atendente técnico, analista financeiro, supervisor e administrador: veem tudo e editam tudo (excluir só o gestor). */
+/** Atendente técnico, supervisor e administrador: veem tudo e editam tudo (excluir só o gestor). */
 export function ehGeral(u: Usuario) { return u.perfil !== "filial"; }
 
 export function podeVerTela(u: Usuario, t: Tela) { return TELAS[u.perfil].includes(t); }
@@ -48,13 +47,4 @@ export function podeEditarCadastros(u: Usuario, col?: string) { return col === "
 export function podeExcluir(u: Usuario) { return ehGestor(u); }
 export function podeConfigurar(u: Usuario) { return ehGeral(u); }
 
-/** Solicitar pagamento: no passo "Pagamento" do card (antes de liberar) ou depois. */
-export function podeSolicitarPagamento(u: Usuario, c: Pick<Chamado, "atendente_id" | "etapa">) {
-  return podeAtualizarChamado(u, c) && c.etapa !== "cancelado";
-}
-/** Confirmar o pagamento (comprovante + NF) ou recusar: analista financeiro, supervisor e administrador. */
-export function podeDecidirPagamento(u: Usuario) { return ehGestor(u) || u.perfil === "financeiro"; }
-/** Quem vê as solicitações: todos os perfis gerais. */
-export function podeVerPagamento(u: Usuario, _c?: Pick<Chamado, "atendente_id" | "filial_id">) { return ehGeral(u); }
-
-export const NOME_PERFIL: Record<Perfil, string> = { supervisor: "Supervisor", adm: "Administrador", equipe: "Atendente técnico", financeiro: "Analista financeiro", filial: "Filial" };
+export const NOME_PERFIL: Record<Perfil, string> = { supervisor: "Supervisor", adm: "Administrador", equipe: "Atendente técnico", filial: "Filial" };

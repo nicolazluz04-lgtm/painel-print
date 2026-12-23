@@ -105,14 +105,14 @@ describe("linha do tempo", () => {
 describe("permissões por perfil", () => {
   const u = (p: Partial<Usuario>): Usuario => ({ id: "u", nome: "", login: "u", email: "", perfil: "equipe", cor: "#000000", atendente: true, filial_id: null, telefone: "", ativo: true, ...p });
   const sup = u({ id: "sup", perfil: "supervisor" }), carlos = u({ id: "carlos" }), fil = u({ id: "fil", perfil: "filial", filial_id: "f1", atendente: false });
-  const adm = u({ id: "adm", perfil: "adm", atendente: false }), fin = u({ id: "fin", perfil: "financeiro", atendente: false });
-  it("telas: atendente técnico, financeiro, supervisor e adm veem tudo; filial não", () => {
-    for (const x of [sup, adm, carlos, fin]) for (const t of ["configuracoes", "cadastros", "relatorios", "auditoria", "financeiro"] as const) expect(podeVerTela(x, t)).toBe(true);
+  const adm = u({ id: "adm", perfil: "adm", atendente: false });
+  it("telas: atendente técnico, supervisor e adm veem tudo; filial não; não existe mais tela Financeiro", () => {
+    for (const x of [sup, adm, carlos]) for (const t of ["configuracoes", "cadastros", "relatorios", "auditoria"] as const) expect(podeVerTela(x, t)).toBe(true);
     expect(podeVerTela(fil, "relatorios")).toBe(false);
     expect(podeVerTela(fil, "cadastros")).toBe(false);
   });
   it("todos os perfis gerais veem e editam todos os chamados; filial só a sua", () => {
-    for (const x of [sup, adm, carlos, fin]) {
+    for (const x of [sup, adm, carlos]) {
       expect(podeVerChamado(x, chamado({ atendente_id: "marcos" }))).toBe(true);
       expect(podeAtualizarChamado(x, chamado({ atendente_id: "marcos" }))).toBe(true);
       expect(podeAtribuir(x, chamado({ atendente_id: "marcos" }), "outro")).toBe(true);
@@ -127,11 +127,10 @@ describe("permissões por perfil", () => {
     expect(podeExcluir(sup)).toBe(true);
     expect(podeExcluir(adm)).toBe(true);
     expect(podeExcluir(carlos)).toBe(false);
-    expect(podeExcluir(fin)).toBe(false);
     expect(podeExcluir(fil)).toBe(false);
     expect(podeEditarCadastros(adm, "usuarios")).toBe(true);
     expect(podeEditarCadastros(carlos, "usuarios")).toBe(false);
-    expect(podeEditarCadastros(fin, "usuarios")).toBe(false);
+
   });
 });
 
@@ -176,47 +175,23 @@ describe("status passo a passo do card", () => {
   });
 });
 
-import { documentosFaltando, transicaoPagamento, validarPagamento, vencimentoFaturado, type NovoPagamento } from "./financeiro";
-import { podeDecidirPagamento, podeSolicitarPagamento, podeVerPagamento, podeAbrirChamado } from "./permissoes";
-describe("financeiro", () => {
-  const base: NovoPagamento = { prestador_nome: "Guincho X", prestador_documento: "", prestador_telefone: "", servico: "Guincho", valor: 500, categoria_id: null,
-    faturado: false, pix_tipo: "cpf", pix_chave: "000", vencimento: null, nota_fiscal: "", pedido_compra: "", observacao: "", dias_faturado: null };
-  const us = (perfil: Usuario["perfil"], id = "u"): Usuario => ({ id, nome: id, login: id, email: "", perfil, cor: "#000000", atendente: perfil === "equipe", filial_id: perfil === "filial" ? "f1" : null, telefone: "", ativo: true });
-  it("valida PIX ou faturado", () => {
-    expect(validarPagamento(base)).toBeNull();
-    expect(validarPagamento({ ...base, pix_chave: " " })).toMatch(/chave PIX/);
-    expect(validarPagamento({ ...base, faturado: true, pix_tipo: null, pix_chave: "" })).toMatch(/dias faturado/);
-    expect(validarPagamento({ ...base, faturado: true, dias_faturado: 400 })).toMatch(/dias faturado/);
-    expect(validarPagamento({ ...base, faturado: true, dias_faturado: 28, valor: 0 })).toBeNull(); // faturado: valor pode vir com a NF
-    expect(validarPagamento({ ...base, valor: 0 })).toMatch(/valor/);
-    expect(validarPagamento({ ...base, prestador_nome: " " })).toMatch(/prestador/);
+import { erroFormaPagamento, FORMA_VAZIA, liberacaoSemPagamento, textoFormaPagamento } from "./liberacao";
+describe("liberação exige a forma de pagamento", () => {
+  it("Faturado com dias ou PIX com tipo, chave e valor", () => {
+    expect(erroFormaPagamento(FORMA_VAZIA)).toMatch(/Faturado ou PIX/);
+    expect(erroFormaPagamento({ ...FORMA_VAZIA, modo: "faturado" })).toMatch(/dias/);
+    expect(erroFormaPagamento({ ...FORMA_VAZIA, modo: "faturado", dias: 28 })).toBeNull();
+    expect(erroFormaPagamento({ ...FORMA_VAZIA, modo: "pix", pix_tipo: "cnpj", pix_chave: "00.000.000/0001-00" })).toMatch(/valor/);
+    expect(erroFormaPagamento({ ...FORMA_VAZIA, modo: "pix", pix_tipo: "cnpj", pix_chave: " ", valor: "10" })).toMatch(/chave/);
+    const pix = { ...FORMA_VAZIA, modo: "pix" as const, pix_tipo: "cnpj" as const, pix_chave: "00.000.000/0001-00", valor: "1.234,56" };
+    expect(erroFormaPagamento(pix)).toBeNull();
+    expect(textoFormaPagamento(pix)).toMatch(/Forma de pagamento: PIX \(CNPJ: 00\.000\.000\/0001-00\) · R\$\s1\.234,56/);
+    expect(textoFormaPagamento({ ...FORMA_VAZIA, modo: "faturado", dias: 28 })).toBe("Forma de pagamento: Faturado 28 dias");
   });
-  it("faturado: vencimento pelos dias; confirmação exige comprovante e nota fiscal", () => {
-    expect(vencimentoFaturado(28, new Date(2026, 11, 17))).toBe("2027-01-14");
-    expect(documentosFaltando([])).toEqual(["Comprovante de pagamento", "Nota fiscal"]);
-    expect(documentosFaltando([{ documento: "comprovante" }])).toEqual(["Nota fiscal"]);
-    expect(documentosFaltando([{ documento: "comprovante" }, { documento: "nota_fiscal" }])).toEqual([]);
-  });
-  it("transições de status", () => {
-    expect(transicaoPagamento("pendente", "aprovar")).toBe("aprovado");
-    expect(transicaoPagamento("aprovado", "pagar")).toBe("pago");
-    expect(transicaoPagamento("pendente", "pagar")).toBe("pago");
-    expect(transicaoPagamento("pendente", "recusar")).toMatch(/motivo/);
-    expect(transicaoPagamento("pendente", "recusar", "valor errado")).toBe("recusado");
-    expect(transicaoPagamento("pago", "recusar", "x")).toMatch(/finalizada/);
-  });
-  it("permissões: passo Pagamento antes de liberar; perfis gerais solicitam; financeiro, supervisor e adm confirmam", () => {
-    const carlos = us("equipe", "carlos");
-    expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "execucao" })).toBe(true);
-    expect(podeSolicitarPagamento(carlos, { atendente_id: "carlos", etapa: "cancelado" })).toBe(false);
-    expect(podeSolicitarPagamento(us("equipe", "marcos"), { atendente_id: "carlos", etapa: "liberado" })).toBe(true);
-    expect(podeSolicitarPagamento(us("filial"), { atendente_id: "carlos", etapa: "liberado" })).toBe(false);
-    expect(podeDecidirPagamento(us("financeiro"))).toBe(true);
-    expect(podeDecidirPagamento(us("adm"))).toBe(true);
-    expect(podeDecidirPagamento(carlos)).toBe(false);
-    expect(podeVerPagamento(carlos)).toBe(true);
-    expect(podeVerPagamento(us("filial"), { atendente_id: null, filial_id: "f1" })).toBe(false);
-    expect(podeAbrirChamado(us("financeiro"), "f1")).toBe(true);
+  it("registro de liberação sem a forma de pagamento é barrado", () => {
+    expect(liberacaoSemPagamento({ tipo: "etapa", etapa: "liberado", descricao: "ok" })).toBe(true);
+    expect(liberacaoSemPagamento({ tipo: "etapa", etapa: "liberado", descricao: "Forma de pagamento: Faturado 28 dias" })).toBe(false);
+    expect(liberacaoSemPagamento({ tipo: "etapa", etapa: "execucao", descricao: "" })).toBe(false);
   });
 });
 

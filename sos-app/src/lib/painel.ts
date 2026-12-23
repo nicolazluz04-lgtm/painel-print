@@ -1,5 +1,5 @@
-// Números do Dashboard que não estão em indicadores.ts: custo do mês, pagamentos pendentes,
-// tempo por etapa, ocorrências (Pareto), filiais e placas reincidentes.
+// Números do Dashboard que não estão em indicadores.ts: tempo por etapa, ocorrências (Pareto),
+// filiais e placas reincidentes. Só acompanhamento (sem valores financeiros).
 // Funções puras: recebem os chamados já filtrados (permissão, filial e atendente).
 import { ordemEtapa } from "../domain/regras";
 import type { Chamado, Dados } from "../domain/tipos";
@@ -8,12 +8,8 @@ const H = 3_600_000;
 
 export interface EtapaTempo { id: string; nome: string; horas: number; }
 export interface ItemPareto { id: string; nome: string; valor: number; acumulado: number; }
-export interface Reincidente { placa: string; qtd: number; custo: number; ultimoDefeito: string; filial: string; ultimoEm: string; }
+export interface Reincidente { placa: string; qtd: number; ultimoDefeito: string; filial: string; ultimoEm: string; }
 export interface ResumoPainel {
-  custoMes: number;
-  custoMesAnterior: number;
-  pagamentosPendentes: number;
-  valorPendente: number;
   tempoEtapas: EtapaTempo[];
   /** Quantos chamados liberados entraram no cálculo do tempo por etapa. */
   baseEtapas: number;
@@ -21,8 +17,6 @@ export interface ResumoPainel {
   filiais: { id: string; nome: string; valor: number }[];
   reincidentes: Reincidente[];
 }
-
-const mesDe = (d: Date) => d.getFullYear() * 12 + d.getMonth();
 
 /** Média móvel simples de n dias (usa os dias disponíveis no início da série). */
 export function mediaMovel(valores: number[], n = 7) {
@@ -39,29 +33,13 @@ export function variacao(atual: number | null, anterior: number | null) {
 }
 
 export function resumirPainel(
-  d: Pick<Dados, "custos" | "pagamentos" | "atualizacoes" | "filiais" | "tipos_ocorrencia">,
+  d: Pick<Dados, "atualizacoes" | "filiais" | "tipos_ocorrencia">,
   opts: { agora: Date; dias: number; chamados: Chamado[] },
 ): ResumoPainel {
   const fim = opts.agora.getTime(), ini = fim - opts.dias * 86_400_000;
   const validos = opts.chamados.filter((c) => c.etapa !== "cancelado");
   const ids = new Set(validos.map((c) => c.id));
   const doPeriodo = validos.filter((c) => Date.parse(c.aberto_em) >= ini && Date.parse(c.aberto_em) <= fim);
-
-  // Custo: mês do calendário atual e o anterior, pela data do lançamento.
-  const mesAtual = mesDe(opts.agora);
-  let custoMes = 0, custoMesAnterior = 0;
-  const custoPorChamado = new Map<string, number>();
-  for (const c of d.custos) {
-    if (!ids.has(c.chamado_id)) continue;
-    custoPorChamado.set(c.chamado_id, (custoPorChamado.get(c.chamado_id) ?? 0) + c.valor);
-    const dt = new Date(`${c.data.slice(0, 10)}T12:00:00`);
-    if (Number.isNaN(dt.getTime())) continue;
-    const m = mesDe(dt);
-    if (m === mesAtual) custoMes += c.valor; else if (m === mesAtual - 1) custoMesAnterior += c.valor;
-  }
-
-  // Pagamentos que ainda dependem do financeiro: pendentes de decisão e aprovados sem pagar.
-  const filaFin = d.pagamentos.filter((p) => ids.has(p.chamado_id) && (p.status === "pendente" || p.status === "aprovado"));
 
   // Tempo por etapa (média dos chamados liberados abertos no período).
   const etapasPorChamado = new Map<string, { em: number; ordem: number }[]>();
@@ -71,32 +49,23 @@ export function resumirPainel(
     l.push({ em: Date.parse(a.criado_em), ordem: ordemEtapa(a.etapa) });
     etapasPorChamado.set(a.chamado_id, l);
   }
-  const pedidoPag = new Map<string, number>();
-  for (const p of d.pagamentos) {
-    const t = Date.parse(p.criado_em);
-    if (ids.has(p.chamado_id) && (!pedidoPag.has(p.chamado_id) || t < pedidoPag.get(p.chamado_id)!)) pedidoPag.set(p.chamado_id, t);
-  }
-  const soma = { aberto: 0, prestador: 0, servico: 0, pagamento: 0 };
+  const soma = { aberto: 0, prestador: 0, servico: 0 };
   const liberados = doPeriodo.filter((c) => c.liberado_em);
   for (const c of liberados) {
     const t0 = Date.parse(c.aberto_em), tL = Date.parse(c.liberado_em!);
     const ev = etapasPorChamado.get(c.id) ?? [];
     const primeira = (o: number) => { const l = ev.filter((e) => e.ordem >= o && e.em >= t0 && e.em <= tL).map((e) => e.em); return l.length ? Math.min(...l) : null; };
-    const pg = pedidoPag.get(c.id);
-    const tPag = pg != null && pg >= t0 && pg <= tL ? pg : null;
-    const tS = primeira(ordemEtapa("diagnostico")) ?? tPag ?? tL;
+    const tS = primeira(ordemEtapa("diagnostico")) ?? tL;
     const tP = Math.min(primeira(ordemEtapa("deslocamento")) ?? tS, tS);
     soma.aberto += Math.max(0, tP - t0);
     soma.prestador += Math.max(0, tS - tP);
-    soma.servico += Math.max(0, (tPag ?? tL) - tS);
-    soma.pagamento += tPag != null ? Math.max(0, tL - tPag) : 0;
+    soma.servico += Math.max(0, tL - tS);
   }
   const n = liberados.length || 1;
   const tempoEtapas: EtapaTempo[] = [
     { id: "aberto", nome: "Aberto até acionar", horas: soma.aberto / n / H },
     { id: "prestador", nome: "Aguardando prestador", horas: soma.prestador / n / H },
     { id: "servico", nome: "Em serviço", horas: soma.servico / n / H },
-    { id: "pagamento", nome: "Pagamento", horas: soma.pagamento / n / H },
   ];
 
   // Ocorrências em ordem decrescente com o % acumulado (Pareto): 7 maiores + "Outros".
@@ -119,15 +88,13 @@ export function resumirPainel(
   const reincidentes = [...porPlaca].filter(([, l]) => l.length > 1).map(([placa, l]) => {
     const ultimo = [...l].sort((a, b) => b.aberto_em.localeCompare(a.aberto_em))[0];
     return {
-      placa, qtd: l.length, custo: l.reduce((s, c) => s + (custoPorChamado.get(c.id) ?? 0), 0),
+      placa, qtd: l.length,
       ultimoDefeito: ultimo.falha_defeito || ultimo.sistema_defeito || nomeTipo(ultimo.tipo_ocorrencia_id),
       filial: nomeFilial(ultimo.filial_id), ultimoEm: ultimo.aberto_em,
     };
-  }).sort((a, b) => b.qtd - a.qtd || b.custo - a.custo).slice(0, 10);
+  }).sort((a, b) => b.qtd - a.qtd || b.ultimoEm.localeCompare(a.ultimoEm)).slice(0, 10);
 
   return {
-    custoMes, custoMesAnterior,
-    pagamentosPendentes: filaFin.length, valorPendente: filaFin.reduce((s, p) => s + p.valor, 0),
     tempoEtapas, baseEtapas: liberados.length, pareto, filiais, reincidentes,
   };
 }

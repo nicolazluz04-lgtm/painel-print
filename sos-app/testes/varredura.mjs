@@ -7,10 +7,10 @@ import assert from "node:assert/strict";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const URL = process.env.URL ?? "http://localhost:5180/";
-const CHAVE = "gestao-sos-demo-v5";
+const CHAVE = "gestao-sos-demo-v6";
 const PERFIS = [
   { login: "ana", nome: "Supervisor" }, { login: "adm", nome: "Administrador" }, { login: "marcos", nome: "Atendente técnico" },
-  { login: "joao", nome: "Analista financeiro" }, { login: "filial-sp", nome: "Filial" },
+  { login: "filial-sp", nome: "Filial" },
 ];
 const CADASTROS = ["usuarios", "filiais", "motoristas", "veiculos", "marcas", "modelos", "tipos_veiculo", "tipos_ocorrencia", "responsaveis", "categorias_despesa"];
 const NAO_CLICAR = /^(Sair)$/;

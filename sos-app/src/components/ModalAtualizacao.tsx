@@ -8,6 +8,8 @@ import { useSOS } from "../data/store";
 import { paraInputDataHora } from "../lib/formato";
 import { minhaLocalizacao } from "../lib/geo";
 import { Campo, Modal, SeletorArquivos } from "./ui";
+import { CamposPagamento } from "./CamposPagamento";
+import { erroFormaPagamento, FORMA_VAZIA, textoFormaPagamento } from "../domain/liberacao";
 
 const TIPOS: { id: TipoAtualizacao; nome: string; zera: string }[] = [
   { id: "etapa", nome: "Mudança de etapa", zera: "Zera o relógio de inatividade." },
@@ -33,12 +35,17 @@ export function ModalAtualizacao({ chamado, corrige, aoFechar }: { chamado: Cham
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [pag, setPag] = useState(FORMA_VAZIA);
+  const liberando = tipo === "etapa" && etapa === "liberado";
 
   async function salvar() {
-    setErro(""); setEnviando(true);
+    setErro("");
+    const falta = liberando ? erroFormaPagamento(pag) : null;
+    if (falta) { setErro(falta); return; }
+    setEnviando(true);
     try {
       await registrar(chamado, {
-        tipo, descricao: descricao.trim(), etapa: tipo === "etapa" ? (etapa as Etapa) : null, lat: pos?.lat ?? null, lng: pos?.lng ?? null,
+        tipo, descricao: liberando ? [textoFormaPagamento(pag), descricao.trim()].filter(Boolean).join(" · ") : descricao.trim(), etapa: tipo === "etapa" ? (etapa as Etapa) : null, lat: pos?.lat ?? null, lng: pos?.lng ?? null,
         corrige_id: corrige?.id ?? null, espera_ate: tipo === "justificativa" ? new Date(esperaAte).toISOString() : null,
         atendente_id: tipo === "atribuicao" ? atendente || null : null,
       }, arquivos);
@@ -69,6 +76,7 @@ export function ModalAtualizacao({ chamado, corrige, aoFechar }: { chamado: Cham
             {etapasPossiveis.map((e) => <option key={e.id} value={e.id}>{e.nome}{ordemEtapa(e.id) < ordemEtapa(chamado.etapa) ? " (voltar)" : ""}</option>)}</select>
             <small className="campo-dica">Etapa atual: {nomeEtapa(chamado.etapa)}</small></Campo>
         )}
+        {liberando && <div className="largo"><CamposPagamento f={pag} mudar={(p) => { setErro(""); setPag((a) => ({ ...a, ...p })); }} /></div>}
         {tipo === "atribuicao" && (
           <Campo rotulo="Responsável"><select value={atendente} onChange={(e) => setAtendente(e.target.value)}>
             {eu.perfil !== "filial" && <option value="">Sem responsável</option>}

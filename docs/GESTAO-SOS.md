@@ -37,10 +37,9 @@ Navegador (computador ou celular)
 
 | Perfil | Vê | Pode |
 |---|---|---|
-| Supervisor | tudo | tudo: editar e **excluir**, definir usuários, perfis e senhas, confirmar pagamentos |
+| Supervisor | tudo | tudo: editar e **excluir**, definir usuários, perfis e senhas |
 | Administrador (`adm`) | tudo | o mesmo que o supervisor |
-| Atendente técnico | tudo | editar tudo (chamados de qualquer atendente, linha do tempo, custos, cadastros, configurações, pedir pagamento); **não exclui** nem define acessos |
-| Analista financeiro | tudo | editar tudo e confirmar/recusar pagamentos (comprovante + NF); **não exclui** nem define acessos |
+| Atendente técnico | tudo | editar tudo (chamados de qualquer atendente, linha do tempo, custos, cadastros, configurações); **não exclui** nem define acessos |
 | Filial | chamados e veículos da própria filial | abrir chamado da própria filial, observação administrativa, report no card |
 
 Excluir é só do supervisor e do administrador. Linha do tempo, auditoria, reportes e chamados nunca são apagados por ninguém (o chamado é cancelado pela linha do tempo).
@@ -95,26 +94,17 @@ Cálculos em `sos-app/src/lib/indicadores.ts`:
 - Repetibilidade de falha = chamados cuja placa teve outro chamado nos 30 dias anteriores ÷ chamados do período.
 - Rankings: carros com mais quebras (↻ = repetição), filiais e problemas mais recorrentes, consultores que mais atuam (com atendimentos em andamento e tempo médio até liberar).
 
-## Cards: status passo a passo, Report e pagamento
+## Cards: status passo a passo, Report e liberação
 
-- **Status no card**: Aberto → Aguardando prestador → Em serviço → **Pagamento** → Liberado. Cada botão grava uma etapa na linha do tempo
+O painel é só de acompanhamento: não há tela Financeiro, passo Pagamento nem perfil Analista financeiro (removidos em dezembro/2026).
+As tabelas `sos_pagamentos` e as migrações 103/107 continuam no banco, sem uso pela tela.
+
+- **Status no card**: Aberto → Aguardando prestador → Em serviço → Liberado. Cada botão grava uma etapa na linha do tempo
   (Aguardando prestador = "Deslocamento iniciado", Em serviço = "Execução do serviço", Liberado = "Veículo liberado"), com o nome de quem clicou.
-  Só quem pode atualizar o chamado (supervisor ou o atendente responsável) clica; os demais só veem.
+- **Liberado exige a forma de pagamento do prestador**: **Faturado** (prazo em dias) ou **PIX** (tipo da chave, chave e valor).
+  Sem isso o veículo não é liberado (no card, na mudança de etapa da página do chamado e na camada de dados: `domain/liberacao.ts`).
+  A forma de pagamento fica escrita no registro da liberação na linha do tempo ("Forma de pagamento: PIX (CNPJ: …) · R$ …").
 - **Report**: botão em cada card; o texto fica no histórico da placa com nome, data e hora de quem escreveu. Não pode ser apagado.
-- **Pagamento** (passo amarelo, antes de Liberado): abre a janela "Enviar para pagamento". O time escolhe
-  **Faturado** (informa os dias faturado; o vencimento é calculado; o valor pode ficar para o financeiro preencher com a NF) ou
-  **PIX** (prestador, tipo e chave PIX e valor obrigatórios). Pedido de compras é opcional. No OK a solicitação sobe para o Financeiro
-  e entra na linha do tempo do chamado.
-
-## Financeiro
-
-Aba para o supervisor e o analista financeiro: cada solicitação mostra os dados do carro e da O.S. (placa, desenho, tipo, filial, km,
-motorista, ocorrência, liberação, atendente) e do prestador (documento, PIX com botão copiar, faturado ou não, NF, pedido de compras).
-Ações: **Confirmar pagamento**, que exige anexar o **comprovante de pagamento** e a **nota fiscal** (sem os dois fica pendente;
-se o pedido veio faturado sem valor, o analista informa o valor da NF), e Recusar (motivo obrigatório). Ao confirmar, o valor vira custo
-do chamado e entra nos relatórios. O banco garante a regra (`107_sos_pagamento_passo.sql`: pago só com os dois documentos anexados).
-Pago e recusado são finais; os dados da solicitação não podem ser alterados nem apagados (gatilhos em `103_sos_financeiro.sql`), e tudo vai para a auditoria.
-A equipe acompanha na mesma aba o status das solicitações dos seus chamados.
 
 ## Regras de alerta (item 9)
 

@@ -2,13 +2,11 @@ import { useMemo, useState } from "react";
 import { ListaAnexos } from "../components/Anexos";
 import { ModalAtualizacao } from "../components/ModalAtualizacao";
 import { ModalReporteRapido } from "../components/ModalReporteRapido";
-import { ModalSolicitarPagamento } from "../components/Pagamentos";
-import { NOME_STATUS_PAGAMENTO } from "../domain/financeiro";
 import { Bolinha, Campo, Modal, PillAlerta, SeloDemo, Vazio } from "../components/ui";
 import { textoDefeito } from "../domain/defeitos";
 import { FiguraVeiculo } from "../components/VehicleIcon";
 import { formatarDuracao } from "../domain/alertas";
-import { podeAtribuir, podeAtualizarChamado, podeLancarCusto, podeSolicitarPagamento, podeVerChamado } from "../domain/permissoes";
+import { podeAtribuir, podeAtualizarChamado, podeLancarCusto, podeVerChamado } from "../domain/permissoes";
 import { formatarPlaca, nomeEtapa, NOME_SITUACAO, ordemEtapa } from "../domain/regras";
 import { ETAPAS, NOME_CARGA, type Atualizacao, type Chamado } from "../domain/tipos";
 import { useSOS } from "../data/store";
@@ -25,7 +23,7 @@ const NOME_TIPO: Record<Atualizacao["tipo"], string> = {
 export function ChamadoDetalhe({ id }: { id: string }) {
   const { dados, eu, agora, registrarPosicao, registrar, avisar } = useSOS();
   const c = dados.chamados.find((x) => x.id === id);
-  const [modal, setModal] = useState<null | "atualizar" | "custo" | "report" | "pagamento" | { corrige: Atualizacao }>(null);
+  const [modal, setModal] = useState<null | "atualizar" | "custo" | "report" | { corrige: Atualizacao }>(null);
   const v = useMemo(() => (c ? montarVisao([c], dados, agora)[0] : null), [c, dados, agora]);
   if (!c || !v || !podeVerChamado(eu, c)) return <Vazio>Chamado não encontrado ou fora do seu acesso. <a href="#/chamados">Voltar</a></Vazio>;
 
@@ -37,7 +35,6 @@ export function ChamadoDetalhe({ id }: { id: string }) {
   const totalCustos = custos.reduce((s, x) => s + x.valor, 0);
   const reportes = dados.reportes.filter((r) => r.placa === c.placa).sort((a, b) => b.criado_em.localeCompare(a.criado_em));
   const outros = dados.chamados.filter((x) => x.placa === c.placa && x.id !== c.id);
-  const pagamentos = dados.pagamentos.filter((p) => p.chamado_id === c.id);
   const podeOperar = podeAtualizarChamado(eu, c);
   const podeAssumir = !c.atendente_id && podeAtribuir(eu, c, eu.id) && eu.atendente;
   const alcancadas = new Set(linha.filter((a) => a.etapa).map((a) => a.etapa));
@@ -67,7 +64,6 @@ export function ChamadoDetalhe({ id }: { id: string }) {
         <div className="dt-acoes">
           {podeAssumir && <button className="btn btn-sec" onClick={async () => { try { await registrar(c, { tipo: "atribuicao", atendente_id: eu.id, descricao: "" }); avisar("ok", "Você assumiu o chamado."); } catch (e) { avisar("erro", (e as Error).message); } }}>Assumir chamado</button>}
           {podeOperar && c.etapa !== "encerrado" && c.etapa !== "cancelado" && <button className="btn btn-sec" onClick={compartilharLocal}>⌖ Enviar minha localização</button>}
-          {podeSolicitarPagamento(eu, c) && <button className="btn btn-sec" onClick={() => setModal("pagamento")}>$ Solicitar pagamento</button>}
           <button className="btn btn-pri" onClick={() => setModal("atualizar")}>+ ADICIONAR ATUALIZAÇÃO</button>
         </div>
       </header>
@@ -153,15 +149,6 @@ export function ChamadoDetalhe({ id }: { id: string }) {
           </section>
 
           <section className="bloco">
-            <h2>Pagamentos ao prestador ({pagamentos.length})</h2>
-            {pagamentos.length === 0 ? <p className="sub">{podeSolicitarPagamento(eu, c) ? "Veículo liberado: use “Solicitar pagamento”." : "Nenhuma solicitação. Disponível depois que o veículo for liberado."}</p> : (
-              <ul className="historico">
-                {pagamentos.map((p) => <li key={p.id}><a href="#/financeiro">#{p.numero}</a> · {p.prestador_nome} · {moeda(p.valor)} · <strong>{NOME_STATUS_PAGAMENTO[p.status]}</strong> · {p.faturado ? "faturado" : "PIX"}{p.pedido_compra ? ` · PC ${p.pedido_compra}` : ""}</li>)}
-              </ul>
-            )}
-          </section>
-
-          <section className="bloco">
             <h2>Fotos e documentos ({anexos.length})</h2>
             {anexos.length ? <ListaAnexos anexos={anexos} /> : <p className="sub">Nenhum anexo. Adicione pela atualização.</p>}
           </section>
@@ -180,7 +167,6 @@ export function ChamadoDetalhe({ id }: { id: string }) {
 
       {modal === "atualizar" && <ModalAtualizacao chamado={c} aoFechar={() => setModal(null)} />}
       {modal && typeof modal === "object" && <ModalAtualizacao chamado={c} corrige={modal.corrige} aoFechar={() => setModal(null)} />}
-      {modal === "pagamento" && <ModalSolicitarPagamento c={c} aoFechar={() => setModal(null)} />}
       {modal === "report" && <ModalReporteRapido placa={c.placa} c={c} aoFechar={() => setModal(null)} />}
       {modal === "custo" && <ModalCusto chamado={c} aoFechar={() => setModal(null)} />}
     </div>

@@ -10,13 +10,13 @@ import { textoDefeito } from "../domain/defeitos";
 import { FiguraVeiculo } from "./VehicleIcon";
 import { dataHoraCurta, km } from "../lib/formato";
 import { faseDoCard, FASES_CARD, formatarPlaca } from "../domain/regras";
-import { podeAtualizarChamado, podeSolicitarPagamento } from "../domain/permissoes";
-import { ModalSolicitarPagamento } from "./Pagamentos";
-import { NOME_STATUS_PAGAMENTO } from "../domain/financeiro";
+import { podeAtualizarChamado } from "../domain/permissoes";
 import { Modal } from "./ui";
 import { useState } from "react";
 import { useSOS } from "../data/store";
 import { ModalReporteRapido } from "./ModalReporteRapido";
+import { CamposPagamento } from "./CamposPagamento";
+import { erroFormaPagamento, FORMA_VAZIA, textoFormaPagamento } from "../domain/liberacao";
 
 export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: string) => void }) {
   const { c, mon } = v;
@@ -24,14 +24,8 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
   const { dados, eu } = useSOS();
   const [reportando, setReportando] = useState(false);
   const [mudarPara, setMudarPara] = useState<number | null>(null);
-  const [pagando, setPagando] = useState(false);
-  const pagto = dados.pagamentos.filter((p) => p.chamado_id === c.id).sort((a, b) => b.criado_em.localeCompare(a.criado_em))[0];
-  const pagAtivo = !!pagto && pagto.status !== "recusado";
-  const podePagar = podeSolicitarPagamento(eu, c) && !pagAtivo && c.etapa !== "encerrado";
-  const fase = faseDoCard(c.etapa);
-  // Passos do card: Aberto → Aguard. prestador → Em serviço → Pagamento → Liberado
-  const passos = [...FASES_CARD.slice(0, 3), { id: "pagamento", nome: "Pagamento", curto: "Pagamento" }, FASES_CARD[3]];
-  const atual = fase === 3 ? 4 : pagAtivo ? 3 : fase;
+  // Passos do card: Aberto → Aguard. prestador → Em serviço → Liberado
+  const atual = faseDoCard(c.etapa);
   const podeMudar = podeAtualizarChamado(eu, c) && c.etapa !== "encerrado" && c.etapa !== "cancelado";
   const qtdReportes = dados.reportes.filter((r) => r.placa === c.placa).length;
   return (
@@ -72,16 +66,13 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
         <span title="Telefone do motorista">☎ {c.motorista_telefone || "—"}</span>
       </div>
       <div className="cv-fases" role="group" aria-label="Status do chamado">
-        {passos.map((x, i) => {
-          const ehPag = x.id === "pagamento";
-          // Pagamento só aparece feito quando há solicitação ativa (pendente, aprovada ou paga).
-          const estado = ehPag && !pagAtivo ? "proxima" : i < atual ? "feita" : i === atual ? "atual" : "proxima";
-          // Pagamento: abre a janela Faturado/PIX (de novo, se o financeiro recusou). Os outros: mudam a etapa.
-          const clicavel = ehPag ? podePagar : podeMudar && i > atual;
+        {FASES_CARD.map((x, i) => {
+          const estado = i < atual ? "feita" : i === atual ? "atual" : "proxima";
+          const clicavel = podeMudar && i > atual;
           return (
-            <button key={x.id} type="button" className={`cv-fase ${estado}${ehPag ? " cv-fase-pag" : ""}`} disabled={!clicavel} aria-pressed={i === atual}
-              title={ehPag ? (pagAtivo ? `Pagamento #${pagto!.numero}: ${NOME_STATUS_PAGAMENTO[pagto!.status]}` : clicavel ? "Enviar para pagamento (Faturado ou PIX)" : "Pagamento") : i === atual ? `Status atual: ${x.nome}` : clicavel ? `Mudar para ${x.nome}` : x.nome}
-              onClick={(e) => { e.stopPropagation(); if (!clicavel) return; if (ehPag) setPagando(true); else setMudarPara(FASES_CARD.findIndex((f) => f.id === x.id)); }}>
+            <button key={x.id} type="button" className={`cv-fase ${estado}`} disabled={!clicavel} aria-pressed={i === atual}
+              title={i === atual ? `Status atual: ${x.nome}` : clicavel ? `Mudar para ${x.nome}` : x.nome}
+              onClick={(e) => { e.stopPropagation(); if (clicavel) setMudarPara(i); }}>
               {estado === "feita" ? "✓ " : ""}{x.curto}
             </button>
           );
@@ -92,11 +83,9 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
           title="Escrever sobre o andamento deste carro" aria-label={`Report da placa ${c.placa}`}>
           ✎ Report{qtdReportes > 0 && <span className="cv-qtd">{qtdReportes}</span>}
         </button>
-        {pagto && <span className={`cv-pagto st-${pagto.status}`} title={`Pagamento #${pagto.numero}`}>$ {NOME_STATUS_PAGAMENTO[pagto.status]}</span>}
         {c.demo && <span className="cv-demo" title="Dado fictício de demonstração">EXEMPLO</span>}
       </div>
     </div>
-    {pagando && <ModalSolicitarPagamento c={c} aoFechar={() => setPagando(false)} />}
     {mudarPara != null && <ModalFase v={v} indice={mudarPara} aoFechar={() => setMudarPara(null)} />}
     {reportando && <ModalReporteRapido placa={c.placa} c={c} aoFechar={() => setReportando(false)} />}
     </>
@@ -109,10 +98,15 @@ function ModalFase({ v, indice, aoFechar }: { v: ChamadoVisao; indice: number; a
   const fase = FASES_CARD[indice];
   const [nota, setNota] = useState("");
   const [salvando, setSalvando] = useState(false);
+  const liberar = fase.id === "liberado";
+  const [pag, setPag] = useState(FORMA_VAZIA);
+  const [erro, setErro] = useState("");
   async function confirmar() {
+    const falta = liberar ? erroFormaPagamento(pag) : null;
+    if (falta) { setErro(falta); return; }
     setSalvando(true);
     try {
-      await registrar(v.c, { tipo: "etapa", etapa: fase.etapa, descricao: `Status alterado no card para "${fase.nome}"${nota.trim() ? `: ${nota.trim()}` : ""}` });
+      await registrar(v.c, { tipo: "etapa", etapa: fase.etapa, descricao: `Status alterado no card para "${fase.nome}"${liberar ? ` · ${textoFormaPagamento(pag)}` : ""}${nota.trim() ? `: ${nota.trim()}` : ""}` });
       avisar("ok", `${formatarPlaca(v.c.placa)} agora está "${fase.nome}" (registrado por ${eu.nome}).`);
       aoFechar();
     } catch (e) {
@@ -121,10 +115,12 @@ function ModalFase({ v, indice, aoFechar }: { v: ChamadoVisao; indice: number; a
     }
   }
   return (
-    <Modal largura={440} aoFechar={aoFechar} titulo={<>Mudar status · <span className="mono">{formatarPlaca(v.c.placa)}</span></>}
+    <Modal largura={liberar ? 560 : 440} aoFechar={aoFechar} titulo={<>Mudar status · <span className="mono">{formatarPlaca(v.c.placa)}</span></>}
       rodape={<><button className="btn btn-sec" onClick={aoFechar}>Cancelar</button><button className="btn btn-pri" disabled={salvando} onClick={confirmar}>{salvando ? "Salvando…" : `Confirmar: ${fase.nome}`}</button></>}>
       <p>De <strong>{FASES_CARD[faseDoCard(v.c.etapa)]?.nome ?? "—"}</strong> para <strong>{fase.nome}</strong>. Fica na linha do tempo com seu nome ({eu.nome}), data e hora, e conta como atualização válida.</p>
+      {liberar && <CamposPagamento f={pag} mudar={(p) => { setErro(""); setPag((a) => ({ ...a, ...p })); }} />}
       <textarea className="rr-texto" rows={3} placeholder="Observação (opcional)" aria-label="Observação da mudança" value={nota} onChange={(e) => setNota(e.target.value)} />
+      {erro && <p className="erro-texto" role="alert">{erro}</p>}
     </Modal>
   );
 }

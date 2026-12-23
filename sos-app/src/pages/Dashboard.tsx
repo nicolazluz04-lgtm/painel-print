@@ -6,7 +6,6 @@ import { Bolinha, Vazio } from "../components/ui";
 import { chamadoAberto, formatarPlaca } from "../domain/regras";
 import { calcularIndicadores } from "../lib/indicadores";
 import { mediaMovel, resumirPainel, variacao } from "../lib/painel";
-import { moeda } from "../lib/formato";
 import { BarraEtapas, BarrasH, LinhaMedia } from "../components/graficos";
 import { useChamadosVisiveis, useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
@@ -59,7 +58,6 @@ export function Dashboard() {
 
   const horas = (h: number | null) => (h == null ? "—" : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1).replace(".", ",")} h`);
   const pct = (x: number) => `${(x * 100).toFixed(x >= 0.995 || x === 0 ? 0 : 1).replace(".", ",")}%`;
-  const mesPassado = new Date(agora.getFullYear(), agora.getMonth() - 1, 1).toLocaleDateString("pt-BR", { month: "long" });
   const filtrosAtivos = [f.filial, f.atendente, f.placa, f.situacao, f.nivel].filter(Boolean).length;
   const alternar = (filtro: Partial<Filtros>) => {
     const ativo = Object.entries(filtro).every(([kk, vv]) => f[kk as keyof Filtros] === vv);
@@ -107,28 +105,14 @@ export function Dashboard() {
           <span className="kpi-rotulo">Tempo médio até liberar</span><span className="kpi-valor">{horas(ind.tempoMedioLiberarH)}</span>
           <Comparacao v={variacao(ind.tempoMedioLiberarH, anterior.tempoMedioLiberarH)} menorMelhor texto={`vs ${dias} dias anteriores`} />
         </div>
-        {ehFilial ? (
-          <div className="kpi">
-            <span className="kpi-rotulo">Disponibilidade da frota</span><span className="kpi-valor">{pct(ind.dispAgora)}</span>
-            <span className="kpi-sub">{ind.frota - ind.paradosAgora} de {ind.frota} veículos rodando</span>
-          </div>
-        ) : (
-          <div className="kpi">
-            <span className="kpi-rotulo">Custo do mês</span><span className="kpi-valor">{moedaCurta(res.custoMes)}</span>
-            <Comparacao v={variacao(res.custoMes, res.custoMesAnterior)} menorMelhor texto={`vs ${mesPassado} (${moedaCurta(res.custoMesAnterior)})`} />
-          </div>
-        )}
-        {ehFilial ? (
-          <div className="kpi">
-            <span className="kpi-rotulo">Chamados em {dias} dias</span><span className="kpi-valor">{ind.chamadosPeriodo}</span>
-            <span className="kpi-sub">{ind.repetidos} repetidos na mesma placa</span>
-          </div>
-        ) : (
-          <button className="kpi" onClick={() => irPara("financeiro")}>
-            <span className="kpi-rotulo">Pagamentos pendentes</span><span className="kpi-valor">{res.pagamentosPendentes}</span>
-            <span className="kpi-sub">{moeda(res.valorPendente)} aguardando o financeiro</span>
-          </button>
-        )}
+        <div className="kpi">
+          <span className="kpi-rotulo">Disponibilidade da frota</span><span className="kpi-valor">{pct(ind.dispAgora)}</span>
+          <span className="kpi-sub">{ind.frota - ind.paradosAgora} de {ind.frota} veículos rodando</span>
+        </div>
+        <div className="kpi">
+          <span className="kpi-rotulo">Chamados em {dias} dias</span><span className="kpi-valor">{ind.chamadosPeriodo}</span>
+          <Comparacao v={variacao(ind.chamadosPeriodo, anterior.chamadosPeriodo)} menorMelhor texto={`vs ${dias} dias anteriores · ${ind.repetidos} repetidos`} />
+        </div>
       </section>
 
       {/* Meio: o que fazer */}
@@ -187,11 +171,11 @@ export function Dashboard() {
           {res.reincidentes.length ? (
             <div className="tabela-rolagem">
               <table className="tabela pn-tabela">
-                <thead><tr><th>Placa</th><th className="num">Chamados</th><th className="num">Custo</th><th>Último defeito</th><th>Filial</th><th>Último chamado</th></tr></thead>
+                <thead><tr><th>Placa</th><th className="num">Chamados</th><th>Último defeito</th><th>Filial</th><th>Último chamado</th></tr></thead>
                 <tbody>
                   {res.reincidentes.map((r) => (
                     <tr key={r.placa} onClick={() => mudar({ placa: r.placa })} title="Filtrar o dashboard por esta placa">
-                      <td className="mono forte">{formatarPlaca(r.placa)}</td><td className="num">{r.qtd}</td><td className="num">{r.custo ? moeda(r.custo) : "—"}</td>
+                      <td className="mono forte">{formatarPlaca(r.placa)}</td><td className="num">{r.qtd}</td>
                       <td>{r.ultimoDefeito}</td><td>{r.filial}</td><td>{new Date(r.ultimoEm).toLocaleDateString("pt-BR")}</td>
                     </tr>
                   ))}
@@ -204,8 +188,6 @@ export function Dashboard() {
     </div>
   );
 }
-
-const moedaCurta = (v: number) => (v >= 10_000 ? `R$ ${(v / 1000).toFixed(v >= 100_000 ? 0 : 1).replace(".", ",")} mil` : moeda(v));
 
 /** Seta de comparação: verde quando melhora, vermelho quando piora. */
 function Comparacao({ v, texto, menorMelhor }: { v: number | null; texto: string; menorMelhor?: boolean }) {

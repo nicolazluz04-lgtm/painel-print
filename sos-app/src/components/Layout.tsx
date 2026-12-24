@@ -13,6 +13,7 @@ const ehCelular = () => window.matchMedia("(max-width: 860px)").matches;
 
 const MENU: { tela: Tela; nome: string; icone: string }[] = [
   { tela: "dashboard", nome: "Dashboard", icone: "▦" },
+  { tela: "atendimento", nome: "Atendimento", icone: "◫" },
   { tela: "mapa", nome: "Mapa operacional", icone: "⌖" },
   { tela: "chamados", nome: "Chamados SOS", icone: "☰" },
   { tela: "relatorios", nome: "Custos e relatórios", icone: "▤" },

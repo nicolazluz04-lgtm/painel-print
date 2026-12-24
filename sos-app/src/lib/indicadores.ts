@@ -71,7 +71,7 @@ export function calcularIndicadores(d: Pick<Dados, "chamados" | "veiculos" | "fi
   const liberados = abertosNoPeriodo.filter((c) => c.liberado_em);
   const media = (l: Chamado[]) => (l.length ? l.reduce((s, c) => s + (Date.parse(c.liberado_em!) - Date.parse(c.aberto_em)) / H, 0) / l.length : null);
 
-  const nomeFilial = (id: string) => d.filiais.find((f) => f.id === id)?.cidade || d.filiais.find((f) => f.id === id)?.nome || "—";
+  const nomeFilial = (id: string) => d.filiais.find((f) => f.id === id)?.nome || "—";
   const dispFilial = d.filiais.filter((f) => porFilial(f.id)).map((f) => {
     const vs = new Set(veiculos.filter((v) => v.filial_id === f.id).map((v) => v.placa));
     const hp = horasParado(naJanela.filter((c) => vs.has(c.placa)), ini, fim);

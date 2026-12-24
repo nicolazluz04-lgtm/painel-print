@@ -4,6 +4,7 @@ import { validarLimites } from "../domain/alertas";
 import { NOME_EVENTO } from "../domain/regras";
 import type { Config, EventoNotificacao } from "../domain/tipos";
 import { reiniciarDemo } from "../data/demo";
+import { METAS_PADRAO, metasDe, type Metas } from "../lib/kpis";
 import { useSOS } from "../data/store";
 
 export function Configuracoes() {
@@ -12,11 +13,14 @@ export function Configuracoes() {
   const [erro, setErro] = useState("");
   const [reiniciar, setReiniciar] = useState(false);
   const set = (p: Partial<Config>) => setCfg({ ...cfg, ...p });
+  const metas = metasDe(cfg);
 
   async function salvar() {
     const e = validarLimites(cfg);
     if (e) return setErro(e);
     if (!(cfg.justificativa_max_min > 0)) return setErro("O prazo máximo da justificativa precisa ser maior que zero.");
+    if (Object.values(metas).some((v) => !(v > 0))) return setErro("As metas precisam ser maiores que zero.");
+    if (metas.sla_pct > 100 || metas.disponibilidade_pct > 100) return setErro("Metas em % vão até 100.");
     setErro("");
     try { await salvarConfig(cfg); avisar("ok", "Configurações salvas."); } catch (x) { setErro((x as Error).message); }
   }
@@ -40,6 +44,26 @@ export function Configuracoes() {
         <label className="check"><input type="checkbox" checked={cfg.justificativa_suspende} onChange={(e) => set({ justificativa_suspende: e.target.checked })} />
           Justificativa registrada (ex.: aguardando peça) suspende o relógio até o prazo informado</label>
         <Campo rotulo="Prazo máximo de uma justificativa (min)"><input {...num("justificativa_max_min")} aria-label="Prazo máximo" /></Campo>
+      </section>
+
+      <section className="bloco">
+        <h2>Automação</h2>
+        <label className="check"><input type="checkbox" aria-label="Distribuição automática" checked={cfg.distribuicao_automatica} onChange={(e) => set({ distribuicao_automatica: e.target.checked })} />
+          Distribuição automática: chamado aberto sem responsável vai sozinho para o atendente com menos chamados em andamento</label>
+        <p className="sub">O Dashboard também calcula os indicadores, acende o farol de cada meta e mostra sugestões automáticas (com botão para aplicar).</p>
+      </section>
+
+      <section className="bloco">
+        <h2>Metas dos indicadores</h2>
+        <p className="sub">Verde: dentro da meta. Amarelo: até 25% (ou 5 pontos) fora. Vermelho: além disso.</p>
+        <div className="form-grade compacta metas">
+          {(Object.keys(METAS_PADRAO) as (keyof Metas)[]).map((m) => (
+            <Campo key={m} rotulo={NOME_META[m]}>
+              <input type="number" min={0} step="any" aria-label={NOME_META[m]} value={String(metas[m])}
+                onChange={(e) => set({ metas: { ...cfg.metas, [m]: Number(e.target.value) } })} /></Campo>
+          ))}
+        </div>
+        <button type="button" className="btn btn-link" onClick={() => set({ metas: {} })}>Voltar às metas sugeridas</button>
       </section>
 
       <section className="bloco">
@@ -78,3 +102,8 @@ export function Configuracoes() {
     </div>
   );
 }
+
+const NOME_META: Record<keyof Metas, string> = {
+  resposta_min: "Tempo de resposta (min)", chegada_h: "Tempo até o atendimento no local (h)", liberar_h: "Tempo até liberar (h)",
+  sla_pct: "Liberados no prazo (%)", reincidencia_pct: "Reincidência máxima (%)", disponibilidade_pct: "Disponibilidade da frota (%)", criticos_pct: "Chamados que ficaram críticos, máximo (%)",
+};

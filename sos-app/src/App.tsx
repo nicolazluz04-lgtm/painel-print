@@ -9,6 +9,7 @@ import { Layout } from "./components/Layout";
 import { useRota } from "./lib/rota";
 import { Login } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
+import { Atendimento } from "./pages/Atendimento";
 import { Mapa } from "./pages/Mapa";
 import { Chamados } from "./pages/Chamados";
 import { ChamadoDetalhe } from "./pages/ChamadoDetalhe";
@@ -62,6 +63,7 @@ function Telas() {
   if (!permitido) pagina = <div className="vazio">Seu perfil não tem acesso a esta tela.</div>;
   else switch (tela) {
     case "dashboard": pagina = <Dashboard />; break;
+    case "atendimento": pagina = <Atendimento />; break;
     case "mapa": pagina = <Mapa />; break;
     case "chamados": pagina = p1 && p1 !== "novo" ? <ChamadoDetalhe id={p1} /> : <Chamados />; break;
     case "cadastros": pagina = <Cadastros tipo={p1} id={p2} />; break;

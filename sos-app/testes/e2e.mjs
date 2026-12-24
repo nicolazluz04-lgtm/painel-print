@@ -66,14 +66,21 @@ await p.locator(".btn-tema").click(); assert.equal(await tema(), "claro", "tema 
 await p.locator(".btn-tema").click(); assert.equal(await tema(), "escuro", "tema noite");
 await p.locator(".btn-tema").click(); assert.match(await p.locator(".btn-tema").innerText(), /Auto/i);
 ok("menu em gaveta e tema dia/noite");
-const abertos = await kpi(p, "Chamados abertos");
-const criticos = await kpi(p, "Críticos");
-assert.ok(abertos > 10 && criticos > 0, `kpis ${abertos}/${criticos}`);
+const parados = await kpi(p, "Veículos parados agora");
+const criticos = await kpi(p, "Críticos agora");
+assert.ok(parados > 10 && criticos > 0, `kpis ${parados}/${criticos}`);
+assert.equal(await p.locator(".pagina.dashboard .grade-cards").count(), 0, "dashboard só com indicadores (sem cards)");
+await p.waitForTimeout(400);
+await foto(p, "02-dashboard", true);
+// o número do topo abre a aba Atendimento com os cards
+await p.locator(".kpi", { hasText: "Veículos parados agora" }).click();
+await p.locator(".pagina.atendimento .grade-cards .card-veiculo").first().waitFor();
+const abertos = Number(await p.locator(".pn-chips .seg", { hasText: "Em aberto" }).locator("b").innerText());
 const nCards = await p.locator(".grade-cards .card-veiculo").count();
 assert.equal(nCards, abertos, "um card por chamado aberto");
-ok(`dashboard: ${abertos} abertos, ${criticos} críticos, ${nCards} cards`);
-await p.waitForTimeout(400);
-await foto(p, "02-dashboard");
+assert.ok(nCards >= parados);
+ok(`dashboard → atendimento: ${parados} parados, ${criticos} críticos, ${nCards} cards na aba Atendimento`);
+await foto(p, "02b-atendimento");
 
 // borda = cor do atendente; selo de alerta separado
 const primeiro = p.locator(".card-veiculo").first();
@@ -82,9 +89,9 @@ assert.ok(await primeiro.locator(".pill-alerta.nivel-critico").count(), "primeir
 ok(`card ordenado por gravidade; contorno ${borda}`);
 
 // filtros
-await p.locator(".kpi", { hasText: "Críticos" }).click();
+await p.locator(".pn-chips .seg", { hasText: "Críticos" }).click();
 assert.equal(await p.locator(".grade-cards .card-veiculo").count(), criticos);
-await p.locator(".kpi", { hasText: "Críticos" }).click();
+await p.locator(".pn-chips .seg", { hasText: "Críticos" }).click();
 await p.getByRole("button", { name: /Carlos/ }).first().click();
 const doCarlos = await p.locator(".grade-cards .card-veiculo").count();
 const coresCarlos = await p.locator(".grade-cards .card-veiculo").evaluateAll((els) => [...new Set(els.map((e) => getComputedStyle(e).borderTopColor))]);
@@ -271,35 +278,54 @@ await foto(p, "05-atendimento", true);
 assert.equal(await p.locator('a[href="#/reportar"]').count(), 0, "aba de reporte removida");
 assert.equal(await p.getByRole("button", { name: /REPORTAR VEÍCULO/ }).count(), 0);
 await p.locator('a[href="#/dashboard"]').first().click();
-await p.locator(".pn-mapa .marcador").first().waitFor();
+await p.locator(".pn-kpi-grade .kpi-meta").first().waitFor();
 const topoTxt = await p.locator(".pn-kpis").innerText();
-for (const t of [/Chamados abertos/i, /Críticos/i, /Tempo médio até liberar/i, /Disponibilidade da frota/i, /Chamados em 30 dias/i]) assert.match(topoTxt, t);
-assert.doesNotMatch(topoTxt, /Custo|Pagamento|R\$/, "sem números financeiros no Dashboard");
+for (const t of [/Veículos parados agora/i, /Críticos agora/i, /Sem responsável/i, /Carregados parados/i, /Disponibilidade agora/i]) assert.match(topoTxt, t);
+assert.doesNotMatch(await p.locator(".pagina.dashboard").innerText(), /Custo|Pagamento|R\$/, "sem números financeiros no Dashboard");
 assert.equal(await p.locator('a[href="#/financeiro"]').count(), 0, "sem tela Financeiro no menu");
-assert.equal(await p.locator(".pn-kpis .kpi").count(), 5, "5 números no topo");
+assert.equal(await p.locator(".pn-kpis .kpi").count(), 5, "5 números do agora");
+// 8 KPIs da operação, cada um com meta e farol
+const metasTxt = await p.locator(".pn-kpi-grade").innerText();
+for (const t of [/Tempo de resposta/i, /Tempo até o atendimento no local/i, /Tempo até liberar \(MTTR\)/i, /Liberados no prazo \(SLA\)/i, /Disponibilidade da frota/i, /Reincidência/i, /Índice de falha/i, /ficaram críticos/i]) assert.match(metasTxt, t);
+assert.equal(await p.locator(".pn-kpi-grade .kpi-meta").count(), 8);
+assert.equal(await p.locator(".pn-kpi-grade .kpi-meta .farol").count(), 8, "farol em cada indicador");
+assert.match(metasTxt, /meta ≤ 6,0 h/);
+const nSug = await p.locator(".pn-sugestoes .sug").count();
+assert.ok(nSug >= 1, "sugestões automáticas");
 const analTxt = await p.locator(".pn-analise").innerText();
-for (const t of [/Chamados por dia/i, /média de 7 dias/i, /Onde o tempo se perde[\s\S]*gargalo/i, /Chamados por filial/i, /Ocorrências que mais se repetem[\s\S]*acumulado/i, /Placas reincidentes/i]) assert.match(analTxt, t);
+for (const t of [/Chamados por dia/i, /média de 7 dias/i, /Onde o tempo se perde[\s\S]*gargalo/i, /Chamados por filial/i, /Ocorrências que mais se repetem[\s\S]*acumulado/i, /Disponibilidade por filial/i, /Atendentes/i, /Placas reincidentes/i]) assert.match(analTxt, t);
 assert.equal(await p.locator(".graf-medidor, .graf-rosca").count(), 0, "sem medidores nem roscas");
-const animados = await p.evaluate(() => [...document.querySelectorAll(".pagina.dashboard *")].filter((e) => { const cs = getComputedStyle(e); return cs.animationName !== "none" && e.closest(".card-veiculo") == null && e.closest(".mapa-operacional, .leaflet-container") == null; }).map((e) => e.className));
+const animados = await p.evaluate(() => [...document.querySelectorAll(".pagina.dashboard *")].filter((e) => getComputedStyle(e).animationName !== "none").map((e) => e.className));
 assert.deepEqual(animados, [], "nada animado no dashboard");
 await p.locator(".graf-linha .graf-caixa").evaluate((e) => e.scrollIntoView({ block: "center" }));
 await p.locator(".graf-linha .graf-caixa").hover();
 await p.locator(".graf-dica").first().waitFor();
 assert.match(await p.locator(".graf-dica").first().innerText(), /média 7 dias/);
-// ordem: números → fila e mapa lado a lado → análise
-const ordem = await p.evaluate(() => [".pn-kpis", ".pn-meio", ".pn-analise"].map((q) => document.querySelector(q).getBoundingClientRect().top + scrollY));
+// ordem: agora → indicadores com meta + sugestões → análise
+const ordem = await p.evaluate(() => [".pn-kpis", ".pn-metas-area", ".pn-analise"].map((q) => document.querySelector(q).getBoundingClientRect().top + scrollY));
 assert.deepEqual([...ordem].sort((x, y) => x - y), ordem, "topo → meio → base");
-const lado = await p.evaluate(() => [".pn-fila", ".pn-mapa"].map((q) => document.querySelector(q).getBoundingClientRect()));
-assert.ok(lado[1].left >= lado[0].right && lado[1].top < lado[0].bottom, "mapa ao lado da fila: " + JSON.stringify(lado));
+// sugestão automática com botão: distribuir chamados sem responsável
+const semAntes = await kpi(p, "Sem responsável");
+const sugDist = p.locator(".pn-sugestoes .sug", { hasText: "sem responsável" });
+if (semAntes > 0 && await sugDist.count()) {
+  await sugDist.getByRole("button", { name: /Atribuir a/ }).click();
+  await p.locator(".aviso-ok", { hasText: "atribuído" }).waitFor();
+  assert.ok(await kpi(p, "Sem responsável") < semAntes, "distribuição aplicada");
+}
 // reincidente: clicar filtra a tela pela placa
-await p.locator(".pn-tabela tbody tr").first().click();
+await p.locator(".pn-analise .pn-tabela", { has: p.locator("th", { hasText: "Último defeito" }) }).locator("tbody tr").first().click();
 const placaRein = await p.getByLabel("Placa").first().inputValue();
 assert.ok(placaRein.length >= 7, "placa no filtro");
-assert.ok(await p.locator(".grade-cards .card-veiculo").count() <= 1);
 await p.getByRole("button", { name: /Limpar filtros/ }).click();
 await p.getByRole("button", { name: "90 dias" }).click();
 assert.match(await p.locator(".pn-titulo-analise").innerText(), /90 dias/i);
 await p.getByRole("button", { name: "30 dias" }).click();
+ok(`dashboard só com indicadores: 5 do agora, 8 com meta e farol, ${nSug} sugestão(ões) automática(s) (distribuir aplicado: ${semAntes} → ${await kpi(p, "Sem responsável")}), análise sem animação`);
+// aba Atendimento: fila de cards com o mapa ao lado
+await p.locator('a[href="#/atendimento"]').first().click();
+await p.locator(".pn-mapa .marcador").first().waitFor();
+const lado = await p.evaluate(() => [".pn-fila", ".pn-mapa"].map((q) => document.querySelector(q).getBoundingClientRect()));
+assert.ok(lado[1].left >= lado[0].right && lado[1].top < lado[0].bottom, "mapa ao lado da fila: " + JSON.stringify(lado));
 const cardAberto = p.locator(".grade-cards .card-veiculo", { has: p.locator(".cv-fase.atual", { hasText: "Aberto" }) }).first();
 const placaFase = await cardAberto.getAttribute("data-placa");
 await cardAberto.locator(".cv-fase", { hasText: "Em serviço" }).click();
@@ -312,8 +338,8 @@ await foto(p, "06-status-card");
 await cardDepois.click();
 await p.locator(".linha-tempo, .timeline, .detalhe-grade").first().waitFor();
 assert.match(await p.locator("body").innerText(), /Status alterado no card para "Em serviço": prestador chegou/);
-ok(`dashboard novo (5 números, fila + mapa, análise sem animação) e status no card: ${placaFase} Aberto → Em serviço na linha do tempo`);
-await p.locator('a[href="#/dashboard"]').first().click();
+ok(`atendimento (fila + mapa) e status no card: ${placaFase} Aberto → Em serviço na linha do tempo`);
+await p.locator('a[href="#/atendimento"]').first().click();
 
 // liberação: o botão "Liberado" só libera com a forma de pagamento (Faturado com dias ou PIX com chave e valor)
 await cardDepois.locator(".cv-fase").first().waitFor();
@@ -380,13 +406,29 @@ assert.match(await p.locator(".erro-texto").innerText(), /crescer/);
 await p.getByLabel("Atenção", { exact: true }).fill("500"); await p.getByLabel("Alerta", { exact: true }).fill("600"); await p.getByLabel("Crítico", { exact: true }).fill("700");
 await p.getByRole("button", { name: "Salvar configurações" }).click();
 await p.goto(URL + "#/dashboard");
-assert.equal(await kpi(p, "Críticos"), 0, "com limites altos não há críticos");
+assert.equal(await kpi(p, "Críticos agora"), 0, "com limites altos não há críticos");
 await p.goto(URL + "#/configuracoes");
 await p.getByLabel("Atenção", { exact: true }).fill("30"); await p.getByLabel("Alerta", { exact: true }).fill("60"); await p.getByLabel("Crítico", { exact: true }).fill("120");
 await p.getByRole("button", { name: "Salvar configurações" }).click();
 await p.goto(URL + "#/dashboard");
-assert.equal(await kpi(p, "Críticos"), criticos);
+assert.equal(await kpi(p, "Críticos agora"), criticos);
 ok("limites de alerta configuráveis: validação e recálculo dos níveis");
+// metas e automação
+await p.goto(URL + "#/configuracoes");
+await p.getByLabel("Tempo até liberar (h)").fill("4");
+await p.getByLabel("Distribuição automática").check();
+await p.getByRole("button", { name: "Salvar configurações" }).click();
+await p.locator(".aviso-ok", { hasText: "Configurações salvas" }).first().waitFor();
+await p.goto(URL + "#/dashboard");
+assert.match(await p.locator('.kpi-meta[data-kpi="liberar"]').innerText(), /meta ≤ 4,0 h/);
+assert.match(await p.locator(".kpi", { hasText: "Sem responsável" }).innerText(), /distribuição automática ligada/);
+await p.goto(URL + "#/configuracoes");
+await p.getByRole("button", { name: "Voltar às metas sugeridas" }).click();
+await p.getByLabel("Distribuição automática").uncheck();
+await p.getByRole("button", { name: "Salvar configurações" }).click();
+await p.goto(URL + "#/dashboard");
+assert.match(await p.locator('.kpi-meta[data-kpi="liberar"]').innerText(), /meta ≤ 6,0 h/);
+ok("metas editáveis (farol recalculado) e distribuição automática ligada nas configurações");
 
 // relatórios, frota, auditoria, notificações
 await p.goto(URL + "#/relatorios");
@@ -429,6 +471,7 @@ ok("supervisor define a senha do Carlos; senha antiga recusada, nova aceita");
 const e = await novaPagina();
 await e.goto(URL);
 await entrar(e, "carlos");
+await e.goto(URL + "#/atendimento");
 await e.locator(".grade-cards .card-veiculo").first().waitFor();
 const cores = await e.locator(".grade-cards .card-veiculo").evaluateAll((els) => new Set(els.map((x) => getComputedStyle(x).borderTopColor)).size);
 assert.ok(cores > 2, "atendente técnico vê os chamados de todos os atendentes");
@@ -443,7 +486,7 @@ assert.equal(await e.getByRole("button", { name: /\+ Novo/ }).count(), 0, "atend
 await e.goto(URL + "#/configuracoes");
 assert.equal(await e.locator(".vazio", { hasText: "não tem acesso" }).count(), 0, "atendente edita configurações");
 // atende um chamado de outro atendente
-await e.goto(URL + "#/dashboard");
+await e.goto(URL + "#/atendimento");
 await e.locator(".chip-atendente", { hasText: "Marcos" }).click();
 await e.locator(".card-veiculo").first().click();
 await e.getByRole("button", { name: /ADICIONAR ATUALIZAÇÃO/ }).click();
@@ -469,9 +512,13 @@ ok("administrador: exclui cadastros e define acessos, como o supervisor");
 const f = await novaPagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await f.goto(URL);
 await entrar(f, "filial-sp");
+await f.locator(".pn-kpis").waitFor();
+await foto(f, "11-celular-dashboard", true);
+await f.goto(URL + "#/atendimento");
+await f.locator(".card-veiculo").first().waitFor();
 const cidades = await f.locator(".card-veiculo .cv-linhas > div").evaluateAll((els) => els.filter((d) => d.querySelector("dt")?.textContent === "Filial").map((d) => d.querySelector("dd").textContent));
 assert.ok(cidades.length && cidades.every((c) => c === "São Paulo"), "filial vê só a sua: " + cidades.join(","));
-await foto(f, "11-celular-dashboard");
+await foto(f, "11b-celular-atendimento");
 await f.locator(".card-veiculo").first().click();
 await f.getByRole("button", { name: /ADICIONAR ATUALIZAÇÃO/ }).click();
 const tipos = await f.locator(".tipos-atualizacao button").allInnerTexts();

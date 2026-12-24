@@ -4,6 +4,7 @@ import { monitorar } from "../domain/alertas";
 import * as P from "../domain/permissoes";
 import { mensagemEvento, normalizarPlaca, type NovaAtualizacao } from "../domain/regras";
 import { liberacaoSemPagamento } from "../domain/liberacao";
+import { atendenteMenosCarregado } from "../lib/kpis";
 import type { Anexo, Chamado, Colecao, Config, Custo, Dados, EventoNotificacao, Notificacao, Posicao, Reporte, Usuario } from "../domain/tipos";
 import { ErroPermissao, type Armazenamento, type NovoChamado } from "./armazenamento";
 
@@ -88,6 +89,11 @@ export function ProvedorSOS({ arm, dadosIniciais, aoSair, children }: { arm: Arm
     async abrirChamado(c, arquivos) {
       if (!P.podeAbrirChamado(eu, c.filial_id)) throw new ErroPermissao("A filial só abre chamados dos próprios veículos.");
       if (c.atendente_id && eu.perfil === "filial") c = { ...c, atendente_id: null };
+      // Distribuição automática: sem responsável escolhido, vai para o atendente com menos chamados em andamento.
+      if (!c.atendente_id && eu.perfil !== "filial" && dados.config.distribuicao_automatica) {
+        const quem = atendenteMenosCarregado(dados.usuarios, dados.chamados);
+        if (quem) { c = { ...c, atendente_id: quem.id }; avisar("ok", `Distribuído automaticamente para ${quem.nome} (menos chamados em andamento).`); }
+      }
       const novo = await arm.abrirChamado({ ...c, placa: normalizarPlaca(c.placa) });
       if (arquivos.length) await enviarAnexos(arquivos, { chamado_id: novo.id });
       await recarregar();

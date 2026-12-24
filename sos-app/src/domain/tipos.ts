@@ -201,6 +201,10 @@ export interface Config {
   whatsapp_destinos: string;
   whatsapp_eventos: EventoNotificacao[];
   gps_ativo: boolean;
+  /** Chamado aberto sem responsável vai sozinho para o atendente com menos chamados em andamento. */
+  distribuicao_automatica: boolean;
+  /** Metas dos KPIs do Dashboard (as que faltarem usam o padrão de lib/kpis.ts). */
+  metas: Partial<Record<string, number>>;
 }
 
 export const CONFIG_PADRAO: Config = {
@@ -213,6 +217,8 @@ export const CONFIG_PADRAO: Config = {
   whatsapp_destinos: "",
   whatsapp_eventos: ["novo_chamado", "responsavel_atribuido", "mudanca_status", "chamado_critico", "sem_atualizacao", "veiculo_liberado"],
   gps_ativo: false,
+  distribuicao_automatica: false,
+  metas: {},
 };
 
 export interface Dados {

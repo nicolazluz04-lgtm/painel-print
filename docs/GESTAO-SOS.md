@@ -182,3 +182,20 @@ O Toco precisa da migração `110_sos_tipologia_toco.sql` no banco.
 KM e modelo automáticos: ao digitar a placa, a função `sos-sascar-veiculo` devolve o KM do odômetro da Sascar (última posição,
 atualizada a cada ~2 min) e o modelo/marca do cadastro, do último chamado ou da O.S. do painel antigo (a conta da Sascar não informa modelo).
 
+## Dashboard (só indicadores) e aba Atendimento
+
+O **Dashboard** mostra só números; os cards ficam na aba **Atendimento** (fila por gravidade + mapa ao lado).
+Clicar num número do Dashboard abre o Atendimento já filtrado.
+
+- **Agora** (tempo real): veículos parados, críticos, sem responsável, carregados parados, disponibilidade agora.
+- **Indicadores do período com meta e farol** (verde na meta, amarelo até 25% ou 5 pontos fora, vermelho além):
+  tempo de resposta (abertura → equipe acionada/responsável, meta 15 min), tempo até o atendimento no local (meta 2 h),
+  tempo até liberar/MTTR (meta 6 h), liberados no prazo/SLA (meta 85%), disponibilidade da frota (meta 98%),
+  reincidência em 30 dias (meta ≤ 10%), índice de falha (por 100 veículos, tendência) e chamados que ficaram críticos (meta ≤ 5%).
+  Cada um compara com o período anterior. Metas editáveis em Configurações (`sos_config.metas`, migração 111).
+- **Sugestões automáticas** (`lib/kpis.ts`): críticos para cobrar, chamados sem responsável (botão que atribui ao atendente
+  com menos chamados em andamento), carregados parados, MTTR acima da meta com a etapa gargalo, resposta lenta,
+  placas com 3+ chamados em 30 dias (preventiva), filial com disponibilidade abaixo da meta, atendente sobrecarregado e ocorrência em alta.
+- **Distribuição automática** (Configurações → Automação, `sos_config.distribuicao_automatica`): O.S. aberta sem responsável
+  vai sozinha para o atendente com menos chamados em andamento (registrado como atribuição na linha do tempo).
+

@@ -199,3 +199,11 @@ Clicar num número do Dashboard abre o Atendimento já filtrado.
 - **Distribuição automática** (Configurações → Automação, `sos_config.distribuicao_automatica`): O.S. aberta sem responsável
   vai sozinha para o atendente com menos chamados em andamento (registrado como atribuição na linha do tempo).
 
+## Troca de abas e comunicação entre as abas
+
+- A tela nova entra com um efeito curto (0,3 s) e uma linha verde que varre o topo; respeita "reduzir movimento" do sistema.
+- Selo **Ao vivo** no topo: conectado ao banco em tempo real (ou, na demonstração, às outras abas) e quantas abas do painel estão abertas
+  neste navegador (`lib/canal.ts`, BroadcastChannel). Pulsa quando chega uma mudança de fora.
+- Mudança feita em outra aba ou por outra pessoa chega sozinha: aviso "Carlos: DEM-2C12 → Deslocamento iniciado" e o card pisca por alguns segundos.
+- Tema trocado numa aba vale para as outras.
+

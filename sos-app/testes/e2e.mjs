@@ -34,6 +34,8 @@ async function entrar(p, usuario, senha = "sos12345") {
   await preencherLogin(p, usuario, senha);
   await p.locator(".kpis").waitFor();
 }
+/** Espera a transição da troca de aba terminar (a tela entra com um efeito de 0,3 s). */
+const fimTransicao = (p) => p.waitForFunction(() => !document.querySelector(".troca-tela")?.getAnimations().some((a) => a.playState === "running"));
 const kpi = async (p, rotulo) => Number(await p.locator(".kpi", { hasText: rotulo }).locator(".kpi-valor").innerText());
 
 // ── Supervisor ──
@@ -125,6 +127,7 @@ ok(`reporte pelo card: pop-up grava texto com nome (${salvoRep.usuario_nome}) e 
 // mapa
 await p.locator('a[href="#/mapa"]').first().click();
 await p.locator(".marcador").first().waitFor();
+await fimTransicao(p);
 const marcadores = await p.locator(".marcador").count();
 assert.ok(marcadores > 5);
 await p.locator(".marcador").last().dispatchEvent("click");
@@ -339,6 +342,26 @@ await cardDepois.click();
 await p.locator(".linha-tempo, .timeline, .detalhe-grade").first().waitFor();
 assert.match(await p.locator("body").innerText(), /Status alterado no card para "Em serviço": prestador chegou/);
 ok(`atendimento (fila + mapa) e status no card: ${placaFase} Aberto → Em serviço na linha do tempo`);
+// comunicação entre abas: Carlos muda um card em outra aba e a aba da Ana recebe sozinha (aviso + card piscando)
+await p.locator('a[href="#/atendimento"]').first().click();
+await p.locator(".troca-tela").waitFor();
+assert.notEqual(await p.locator(".troca-tela").evaluate((e) => getComputedStyle(e).animationName), "none", "troca de aba com transição");
+const aba2 = await p.context().newPage();
+await entrar(aba2, "carlos");
+await p.locator('.selo-vivo[data-abas="2"]').waitFor({ timeout: 15000 });
+assert.match(await p.locator(".selo-vivo").innerText(), /Ao vivo · 2 abas/);
+await aba2.goto(URL + "#/atendimento");
+const cardOutra = aba2.locator(".grade-cards .card-veiculo", { has: aba2.locator(".cv-fase.atual", { hasText: "Aberto" }) }).first();
+const placaOutra = await cardOutra.getAttribute("data-placa");
+await cardOutra.locator(".cv-fase", { hasText: "Aguard. prestador" }).click();
+await aba2.locator(".modal").getByRole("button", { name: /Confirmar: Aguard/ }).click();
+await aba2.locator(".modal").waitFor({ state: "detached" });
+await p.locator(".aviso-info", { hasText: /Carlos/ }).first().waitFor({ timeout: 10000 });
+await p.locator(`.card-veiculo.recem[data-placa="${placaOutra}"]`).waitFor();
+assert.equal(await p.locator(`.card-veiculo[data-placa="${placaOutra}"] .cv-fase.atual`).innerText().then((t) => t.replace(/\s+/g, " ").trim()), "Aguard. prestador");
+await foto(p, "06c-comunicacao-entre-abas");
+await aba2.close();
+ok(`comunicação entre abas: transição na troca de aba; selo "Ao vivo · 2 abas"; mudança do Carlos em ${placaOutra} chegou sozinha na aba da Ana (aviso + card piscando)`);
 await p.locator('a[href="#/atendimento"]').first().click();
 
 // liberação: o botão "Liberado" só libera com a forma de pagamento (Faturado com dias ou PIX com chave e valor)

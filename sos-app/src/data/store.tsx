@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { monitorar } from "../domain/alertas";
 import * as P from "../domain/permissoes";
-import { mensagemEvento, normalizarPlaca, type NovaAtualizacao } from "../domain/regras";
+import { formatarPlaca, mensagemEvento, nomeEtapa, normalizarPlaca, type NovaAtualizacao } from "../domain/regras";
 import { liberacaoSemPagamento } from "../domain/liberacao";
 import { atendenteMenosCarregado } from "../lib/kpis";
 import type { Anexo, Chamado, Colecao, Config, Custo, Dados, EventoNotificacao, Notificacao, Posicao, Reporte, Usuario } from "../domain/tipos";
@@ -16,6 +16,10 @@ interface Ctx {
   dados: Dados;
   agora: Date;
   avisos: Aviso[];
+  /** Chamados que outra aba ou outra pessoa acabou de mudar (id → quando chegou), para o card piscar. */
+  recentes: Record<string, number>;
+  /** Última sincronização que veio de fora (outra aba/pessoa) e quantas chegaram nesta sessão. */
+  sinc: { em: number; eventos: number };
   avisar(tipo: Aviso["tipo"], texto: string): void;
   recarregar(): Promise<void>;
   abrirChamado(c: NovoChamado, arquivos: File[]): Promise<Chamado>;
@@ -47,13 +51,41 @@ export function ProvedorSOS({ arm, dadosIniciais, aoSair, children }: { arm: Arm
     setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), tipo === "erro" ? 7000 : 3500);
   }, []);
 
-  const recarregar = useCallback(async () => { setDados(await arm.carregar()); }, [arm]);
+  // Atualizações já vistas nesta aba: o que chegar de novo pelo canal veio de outra aba ou de outra pessoa.
+  const conhecidas = useRef(new Set(dadosIniciais.atualizacoes.map((a) => a.id)));
+  const euId = useRef(arm.usuario.id);
+  const [recentes, setRecentes] = useState<Record<string, number>>({});
+  const [sinc, setSinc] = useState({ em: Date.now(), eventos: 0 });
+  const recarregar = useCallback(async () => {
+    const d = await arm.carregar();
+    d.atualizacoes.forEach((a) => conhecidas.current.add(a.id));
+    setDados(d);
+  }, [arm]);
+  const recarregarDeFora = useCallback(async () => {
+    const d = await arm.carregar();
+    const novas = d.atualizacoes.filter((a) => !conhecidas.current.has(a.id));
+    novas.forEach((a) => conhecidas.current.add(a.id));
+    setDados(d);
+    setSinc((s) => ({ em: Date.now(), eventos: s.eventos + 1 }));
+    if (!novas.length) return;
+    const agoraMs = Date.now();
+    setRecentes((r) => { const n = { ...r }; for (const a of novas) n[a.chamado_id] = agoraMs; return n; });
+    setTimeout(() => setRecentes((r) => Object.fromEntries(Object.entries(r).filter(([, t]) => t > Date.now() - 6000))), 6500);
+    const deOutros = novas.filter((a) => a.usuario_id !== euId.current);
+    const txt = (a: (typeof novas)[number]) => {
+      const placa = formatarPlaca(d.chamados.find((c) => c.id === a.chamado_id)?.placa ?? "");
+      const o = a.tipo === "etapa" && a.etapa ? `→ ${nomeEtapa(a.etapa)}` : a.tipo === "atribuicao" ? "novo responsável" : a.descricao.slice(0, 60);
+      return `${a.usuario_nome}: ${placa} ${o}`;
+    };
+    if (deOutros.length === 1) avisar("info", txt(deOutros[0]));
+    else if (deOutros.length > 1) avisar("info", `${deOutros.length} atualizações de outras pessoas (última: ${txt(deOutros[deOutros.length - 1])})`);
+  }, [arm, avisar]);
 
   useEffect(() => {
     const t = setInterval(() => setAgora(new Date()), 30_000);
-    const parar = arm.assinar(() => { recarregar().catch(() => {}); });
+    const parar = arm.assinar(() => { recarregarDeFora().catch(() => {}); });
     return () => { clearInterval(t); parar(); };
-  }, [arm, recarregar]);
+  }, [arm, recarregarDeFora]);
 
   // Modo demonstração: o navegador do supervisor faz o papel do agendador do banco (sos_verificar_alertas).
   useEffect(() => {
@@ -85,7 +117,7 @@ export function ProvedorSOS({ arm, dadosIniciais, aoSair, children }: { arm: Arm
   }
 
   const ctx: Ctx = {
-    arm, eu, dados, agora, avisos, avisar, recarregar,
+    arm, eu, dados, agora, avisos, recentes, sinc, avisar, recarregar,
     async abrirChamado(c, arquivos) {
       if (!P.podeAbrirChamado(eu, c.filial_id)) throw new ErroPermissao("A filial só abre chamados dos próprios veículos.");
       if (c.atendente_id && eu.perfil === "filial") c = { ...c, atendente_id: null };

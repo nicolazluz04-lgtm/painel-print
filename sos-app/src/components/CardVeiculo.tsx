@@ -21,7 +21,7 @@ import { erroFormaPagamento, FORMA_VAZIA, textoFormaPagamento } from "../domain/
 export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: string) => void }) {
   const { c, mon } = v;
   const parado = mon.nivel === "alerta" || mon.nivel === "critico";
-  const { dados, eu } = useSOS();
+  const { dados, eu, recentes } = useSOS();
   const [reportando, setReportando] = useState(false);
   const [mudarPara, setMudarPara] = useState<number | null>(null);
   // Passos do card: Aberto → Aguard. prestador → Em serviço → Liberado
@@ -30,7 +30,7 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
   const qtdReportes = dados.reportes.filter((r) => r.placa === c.placa).length;
   return (
     <>
-    <div role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoAbrir(c.id); } }} className={`card-veiculo nivel-${mon.nivel}${parado ? " parado" : ""}${c.carga === "carregado" ? " carregado" : ""}`} style={{ "--cor-atendente": v.cor } as React.CSSProperties}
+    <div role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoAbrir(c.id); } }} className={`card-veiculo nivel-${mon.nivel}${parado ? " parado" : ""}${c.carga === "carregado" ? " carregado" : ""}${recentes[c.id] ? " recem" : ""}`} style={{ "--cor-atendente": v.cor } as React.CSSProperties}
       onClick={() => aoAbrir(c.id)} aria-label={`Chamado ${c.numero}, placa ${c.placa}, ${mon.nivel}`} data-placa={c.placa}>
       <div className="cv-topo">
         <span className="cv-os">OS #{c.numero}</span>

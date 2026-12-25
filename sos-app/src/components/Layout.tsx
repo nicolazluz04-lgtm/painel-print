@@ -7,6 +7,7 @@ import { AssistenteIA } from "./OrbeIA";
 import { LogoPrint } from "./LogoPrint";
 import { JanelaNovoChamado } from "./JanelaNovoChamado";
 import { NOME_TEMA, PROXIMO_TEMA, useTema } from "../lib/tema";
+import { useAbasConectadas } from "../lib/canal";
 
 const CHAVE_GAVETA = "sos-gaveta";
 const ehCelular = () => window.matchMedia("(max-width: 860px)").matches;
@@ -24,7 +25,9 @@ const MENU: { tela: Tela; nome: string; icone: string }[] = [
 ];
 
 export function Layout({ tela, children, novaOS = false }: { tela: string; children: ReactNode; novaOS?: boolean }) {
-  const { eu, arm, sair, avisos } = useSOS();
+  const { eu, arm, sair, avisos, sinc, agora } = useSOS();
+  const abas = useAbasConectadas();
+  const segSinc = Math.max(0, Math.round((agora.getTime() - sinc.em) / 1000));
   const [aberto, setAberto] = useState(false);
   const [janelaOS, setJanelaOS] = useState(false);
   const paramsOS = new URLSearchParams(location.hash.split("?")[1] ?? "");
@@ -68,6 +71,10 @@ export function Layout({ tela, children, novaOS = false }: { tela: string; child
           </button>
           <AssistenteIA />
           <div className="topo-acoes">
+            <span key={sinc.eventos} className={`selo-vivo${sinc.eventos ? " pulsa" : ""}`} role="status" data-abas={abas}
+              title={`${arm.modo === "supabase" ? "Conectado ao banco em tempo real" : "Abas deste navegador sincronizadas (demonstração)"} · ${abas} aba(s) aberta(s)${sinc.eventos ? ` · última mudança recebida há ${segSinc < 60 ? `${segSinc}s` : `${Math.round(segSinc / 60)} min`}` : ""}`}>
+              <i aria-hidden /> Ao vivo{abas > 1 ? ` · ${abas} abas` : ""}
+            </span>
             <button className={`btn-tema tema-${modo}`} onClick={alternar} title={`Tema: ${NOME_TEMA[modo]} — clique para ${NOME_TEMA[PROXIMO_TEMA[modo]].toLowerCase()}`} aria-label={`Tema ${NOME_TEMA[modo]}. Mudar para ${NOME_TEMA[PROXIMO_TEMA[modo]]}`}>
               <span className={`tema-astro ${efetivo}`} aria-hidden />
               <span className="tema-txt">{modo === "auto" ? `Auto · ${efetivo === "dia" ? "Dia" : "Noite"}` : NOME_TEMA[modo]}</span>
@@ -75,7 +82,7 @@ export function Layout({ tela, children, novaOS = false }: { tela: string; child
             {podeAbrirChamado(eu, eu.filial_id) && <button className="btn btn-pri" onClick={() => setJanelaOS(true)}>+ Abrir O.S.</button>}
           </div>
         </header>
-        <main className="conteudo">{children}</main>
+        <main className="conteudo"><div key={tela} className="troca-tela">{children}</div></main>
       </div>
       {(janelaOS || novaOS) && podeAbrirChamado(eu, eu.filial_id) && <JanelaNovoChamado aoFechar={fecharOS} placaInicial={novaOS ? paramsOS.get("placa") ?? "" : ""} descricaoInicial={novaOS ? paramsOS.get("descricao") ?? "" : ""} />}
       <div className="avisos" aria-live="polite">

@@ -33,5 +33,11 @@ export function useTema() {
     const t = setInterval(() => setEfetivo(aplicarTema("auto")), 60_000);
     return () => clearInterval(t);
   }, [modo]);
+  // Tema trocado em outra aba: acompanha.
+  useEffect(() => {
+    const h = (e: StorageEvent) => { if (e.key === CHAVE && e.newValue && e.newValue in PROXIMO_TEMA) setModo(e.newValue as ModoTema); };
+    addEventListener("storage", h);
+    return () => removeEventListener("storage", h);
+  }, []);
   return { modo, efetivo, alternar: () => setModo((m) => PROXIMO_TEMA[m]) };
 }

@@ -5,6 +5,8 @@ import { monitorar, type Monitoramento, type NivelAlerta } from "../domain/alert
 import { chamadoAberto, normalizarPlaca, situacao, type Situacao } from "../domain/regras";
 import type { Chamado, Dados, Filial, FontePosicao, TipoOcorrencia, TipoVeiculo, Usuario } from "../domain/tipos";
 import { useChamadosVisiveis, useSOS } from "../data/store";
+import { marcosDoChamado, pedidoPendente, type Marcos } from "../domain/campo";
+import type { Atualizacao } from "../domain/tipos";
 
 export const COR_SEM_RESPONSAVEL = "#94a3b8";
 
@@ -20,6 +22,10 @@ export interface ChamadoVisao {
   mon: Monitoramento;
   situacao: Situacao;
   posicao: PosicaoVisao | null;
+  /** Horários de cada passo e tempo por trecho (cronômetro de prazo). */
+  marcos: Marcos;
+  /** O que está faltando quando aguarda peça/terceiro. */
+  pedido: { desde: string; texto: string; quem: string } | null;
 }
 
 /** Chamado sem tipologia gravada: deduz pelo modelo/marca para mostrar a figura certa (Cavalo, Carreta, Truck, Van). */
@@ -36,7 +42,10 @@ export function montarVisao(chamados: Chamado[], d: Dados, agora: Date): Chamado
     const atual = ultimaPos.get(p.chamado_id);
     if (!atual || p.registrado_em > atual.quando) ultimaPos.set(p.chamado_id, { lat: p.lat, lng: p.lng, quando: p.registrado_em, fonte: p.fonte });
   }
+  const porChamado = new Map<string, Atualizacao[]>();
+  for (const a of d.atualizacoes) { const l = porChamado.get(a.chamado_id); if (l) l.push(a); else porChamado.set(a.chamado_id, [a]); }
   return chamados.map((c) => {
+    const ats = porChamado.get(c.id) ?? [];
     const atendente = d.usuarios.find((u) => u.id === c.atendente_id);
     return {
       c, atendente, cor: atendente?.cor ?? COR_SEM_RESPONSAVEL,
@@ -45,6 +54,8 @@ export function montarVisao(chamados: Chamado[], d: Dados, agora: Date): Chamado
       ocorrencia: d.tipos_ocorrencia.find((t) => t.id === c.tipo_ocorrencia_id),
       mon: monitorar(c, d.config, agora),
       situacao: situacao(c),
+      marcos: marcosDoChamado(c, ats, agora.getTime()),
+      pedido: pedidoPendente(c, ats),
       posicao: ultimaPos.get(c.id) ?? (c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng, quando: c.aberto_em, fonte: c.demo ? "demo" : "abertura" } : null),
     };
   });

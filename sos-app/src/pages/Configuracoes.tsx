@@ -5,6 +5,7 @@ import { NOME_EVENTO } from "../domain/regras";
 import type { Config, EventoNotificacao } from "../domain/tipos";
 import { reiniciarDemo } from "../data/demo";
 import { METAS_PADRAO, metasDe, type Metas } from "../lib/kpis";
+import { NOME_PRAZO, prazosDe, type PrazosEtapa } from "../domain/campo";
 import { useSOS } from "../data/store";
 
 export function Configuracoes() {
@@ -14,6 +15,7 @@ export function Configuracoes() {
   const [reiniciar, setReiniciar] = useState(false);
   const set = (p: Partial<Config>) => setCfg({ ...cfg, ...p });
   const metas = metasDe(cfg);
+  const prazos = prazosDe(cfg);
 
   async function salvar() {
     const e = validarLimites(cfg);
@@ -61,6 +63,15 @@ export function Configuracoes() {
             <Campo key={m} rotulo={NOME_META[m]}>
               <input type="number" min={0} step="any" aria-label={NOME_META[m]} value={String(metas[m])}
                 onChange={(e) => set({ metas: { ...cfg.metas, [m]: Number(e.target.value) } })} /></Campo>
+          ))}
+        </div>
+        <h3>Prazo por etapa (cronômetro do card)</h3>
+        <p className="sub">Verde até 80% do prazo, amarelo até 100%, vermelho atrasado. "Aguardando peça/terceiro" pausa o cronômetro do reparo.</p>
+        <div className="form-grade compacta metas">
+          {(Object.keys(NOME_PRAZO) as (keyof PrazosEtapa)[]).map((m) => (
+            <Campo key={m} rotulo={NOME_PRAZO[m]}>
+              <input type="number" min={1} step={1} aria-label={NOME_PRAZO[m]} value={String(prazos[m])}
+                onChange={(e) => set({ metas: { ...cfg.metas, [m]: Math.round(Number(e.target.value)) } })} /></Campo>
           ))}
         </div>
         <button type="button" className="btn btn-link" onClick={() => set({ metas: {} })}>Voltar às metas sugeridas</button>

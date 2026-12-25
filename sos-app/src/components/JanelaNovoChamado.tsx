@@ -2,6 +2,7 @@
 // carregado/vazio em destaque no topo, placa com a lista da frota e consulta à Sascar (modelo, marca e KM travado),
 // Matriz de Defeitos, filial automática entre as 14 fixas, motorista, telefone e descrição.
 // Local, GPS e fotos ficam em "Mais detalhes". Abre por cima da tela atual.
+import { kitSugerido, textoDoChamado } from "../domain/campo";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Modal, SeletorArquivos } from "./ui";
 import { pendenciaAbertura } from "../domain/abertura";
@@ -173,6 +174,9 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
   }
 
   const atendentes = dados.usuarios.filter((u) => u.atendente && u.ativo && eu.perfil !== "filial");
+  const historico = dados.chamados.filter((x) => x.placa === normalizarPlaca(placa)).sort((a, b) => b.aberto_em.localeCompare(a.aberto_em));
+  const kit = kitSugerido(textoDoChamado({ descricao: form.descricao, grupo_defeito: form.grupo_defeito, sistema_defeito: form.sistema_defeito, item_defeito: form.item_defeito, falha_defeito: form.falha_defeito },
+    dados.tipos_ocorrencia.find((t) => t.id === form.tipo_ocorrencia_id)?.nome));
   const vemDoCadastro = !!veiculo?.filial_id && form.filial_id === veiculo.filial_id;
   return (
     <Modal nome="Nova Ordem de Serviço" aoFechar={aoFechar} largura={880}
@@ -214,6 +218,14 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
           </CampoOS>
         </div>
         <div className={`os-sascar ${sascar.tipo}`} role="status" aria-live="polite"><ResumoSascar estado={sascar} valida={valida} /></div>
+        {valida && historico.length > 0 && (
+          <div className="os-historico" aria-label="Histórico recente da placa">
+            <span className="campo-rotulo">Últimos atendimentos desta placa ({historico.length}{historico.length >= 3 ? " · reincidente" : ""})</span>
+            <ul>{historico.slice(0, 4).map((h) => (
+              <li key={h.id}><time>{new Date(h.aberto_em).toLocaleDateString("pt-BR")}</time> <strong>{dados.tipos_ocorrencia.find((t) => t.id === h.tipo_ocorrencia_id)?.nome ?? "—"}</strong> <span>{h.falha_defeito || h.descricao}</span></li>
+            ))}</ul>
+          </div>
+        )}
         {abertoNaPlaca && <p className="nota-alerta">Já existe a O.S. <a href={`#/chamados/${abertoNaPlaca.id}`} onClick={aoFechar}>#{abertoNaPlaca.numero}</a> em aberto para esta placa.</p>}
 
         <div className="os-tipologia">
@@ -285,6 +297,12 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
           <CampoOS rotulo="Telefone"><input aria-label="Telefone do motorista" type="tel" value={form.motorista_telefone} onChange={(e) => set({ motorista_telefone: e.target.value })} placeholder="(00) 00000-0000" /></CampoOS>
         </div>
         <CampoOS rotulo="Descrição do problema *"><textarea rows={2} value={form.descricao} onChange={(e) => set({ descricao: e.target.value })} /></CampoOS>
+        {kit.kits.length > 0 && (
+          <div className="os-kit" role="status" aria-label="Kit sugerido">
+            <span className="campo-rotulo">Kit sugerido para a viatura <span className="os-etq etq-automatico">AUTOMÁTICO</span> · {kit.kits.join(", ")}</span>
+            <ul>{kit.itens.slice(0, 6).map((i) => <li key={i}>{i}</li>)}</ul>
+          </div>
+        )}
 
         <div className="os-grade-3">
           <CampoOS rotulo="Tipo de ocorrência *" etiqueta={form.grupo_defeito && !digitou.current.ocorrencia ? "AUTOMÁTICO" : undefined}>

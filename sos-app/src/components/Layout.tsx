@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { NOME_PERFIL, podeAbrirChamado, podeVerTela, type Tela } from "../domain/permissoes";
 import { useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
@@ -30,6 +30,7 @@ export function Layout({ tela, children, novaOS = false }: { tela: string; child
   const segSinc = Math.max(0, Math.round((agora.getTime() - sinc.em) / 1000));
   const [aberto, setAberto] = useState(false);
   const [janelaOS, setJanelaOS] = useState(false);
+  useEffect(() => { const abrir = () => setJanelaOS(true); window.addEventListener("abrir-os", abrir); return () => window.removeEventListener("abrir-os", abrir); }, []);
   const paramsOS = new URLSearchParams(location.hash.split("?")[1] ?? "");
   const fecharOS = () => { setJanelaOS(false); if (novaOS) irPara("chamados"); };
   const [gavetaFechada, setGavetaFechada] = useState(() => { try { return localStorage.getItem(CHAVE_GAVETA) === "fechada"; } catch { return false; } });
@@ -79,6 +80,7 @@ export function Layout({ tela, children, novaOS = false }: { tela: string; child
               <span className={`tema-astro ${efetivo}`} aria-hidden />
               <span className="tema-txt">{modo === "auto" ? `Auto · ${efetivo === "dia" ? "Dia" : "Noite"}` : NOME_TEMA[modo]}</span>
             </button>
+            {podeVerTela(eu, "tv") && <a className="btn btn-sec btn-tv" href="#/tv" title="Tela cheia para a TV da central: troca de quadro a cada 20 s">📺 Modo TV</a>}
             {podeAbrirChamado(eu, eu.filial_id) && <button className="btn btn-pri" onClick={() => setJanelaOS(true)}>+ Abrir O.S.</button>}
           </div>
         </header>

@@ -18,6 +18,7 @@ import { Relatorios } from "./pages/Relatorios";
 import { Notificacoes } from "./pages/Notificacoes";
 import { AuditoriaPagina } from "./pages/Auditoria";
 import { Configuracoes } from "./pages/Configuracoes";
+import { ModoTV } from "./pages/ModoTV";
 
 const CHAVE_DEMO = "gestao-sos-demo-usuario";
 
@@ -60,6 +61,7 @@ function Telas() {
   const [tela = "dashboard", p1, p2] = useRota();
   const permitido = podeVerTela(eu, tela as Tela);
   let pagina: React.JSX.Element;
+  if (permitido && tela === "tv") return <ModoTV />;
   if (!permitido) pagina = <div className="vazio">Seu perfil não tem acesso a esta tela.</div>;
   else switch (tela) {
     case "dashboard": pagina = <Dashboard />; break;

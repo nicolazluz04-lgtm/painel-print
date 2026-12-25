@@ -139,13 +139,14 @@ export function formatarPlaca(p: string) { const n = normalizarPlaca(p); return 
 
 /** Status resumidos dos botões do card (passo a passo). Cada um corresponde a uma etapa da linha do tempo. */
 export const FASES_CARD = [
-  { id: "aberto", nome: "Aberto", curto: "Aberto", etapa: "aberto", ate: "responsavel_atribuido" },
-  { id: "prestador", nome: "Aguardando prestador", curto: "Aguard. prestador", etapa: "deslocamento", ate: "chegada" },
-  { id: "servico", nome: "Em serviço", curto: "Em serviço", etapa: "execucao", ate: "aguardando" },
+  { id: "aberto", nome: "Chamado aberto", curto: "Aberto", etapa: "aberto", ate: "responsavel_atribuido" },
+  { id: "despachada", nome: "Viatura despachada", curto: "Despachada", etapa: "deslocamento", ate: "deslocamento" },
+  { id: "local", nome: "Mecânico no local", curto: "No local", etapa: "chegada", ate: "diagnostico" },
+  { id: "reparo", nome: "Em reparo", curto: "Em reparo", etapa: "execucao", ate: "aguardando" },
   { id: "liberado", nome: "Liberado", curto: "Liberado", etapa: "liberado", ate: "encerrado" },
 ] as const satisfies readonly { id: string; nome: string; curto: string; etapa: Etapa; ate: Etapa }[];
 
-/** Índice da fase atual do card (0..3) a partir da etapa detalhada do chamado. */
+/** Índice da fase atual do card (0..4) a partir da etapa detalhada do chamado. */
 export function faseDoCard(e: Etapa): number {
   const o = ordemEtapa(e);
   if (e === "cancelado") return -1;

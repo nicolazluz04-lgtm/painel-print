@@ -22,10 +22,12 @@ describe("painel", () => {
       ch("c", "XYZ9K88", "2026-12-19T09:00:00"),
       ch("x", "OUT0A00", "2026-12-19T09:00:00", { etapa: "cancelado" }),
     ];
-    const atualizacoes = [et("a", "deslocamento", "2026-12-18T09:00:00"), et("a", "execucao", "2026-12-18T12:00:00")];
+    const atualizacoes = [et("a", "deslocamento", "2026-12-18T09:00:00"), et("a", "chegada", "2026-12-18T10:00:00"), et("a", "execucao", "2026-12-18T11:00:00"),
+      et("a", "aguardando", "2026-12-18T13:00:00"), et("a", "execucao", "2026-12-18T15:00:00"), et("a", "liberado", "2026-12-18T18:00:00")];
     const r = resumirPainel({ ...base, atualizacoes }, { agora, dias: 30, chamados });
     expect(r.baseEtapas).toBe(1);
-    expect(r.tempoEtapas.map((e) => e.horas)).toEqual([1, 3, 6]);
+    // despacho 1 h, deslocamento 1 h, no local 1 h, reparo 7 h − 2 h de peça = 5 h, aguardando peça 2 h
+    expect(r.tempoEtapas.map((e) => e.horas)).toEqual([1, 1, 1, 5, 2]);
     expect(r.pareto.map((p) => [p.nome, p.valor])).toEqual([["Pneu", 2], ["Elétrica", 1]]);
     expect(r.pareto[1].acumulado).toBe(1);
     expect(r.filiais).toEqual([{ id: "f1", nome: "São Paulo", valor: 3 }]);

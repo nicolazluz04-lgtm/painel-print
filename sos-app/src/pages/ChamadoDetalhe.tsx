@@ -15,6 +15,9 @@ import { minhaLocalizacao } from "../lib/geo";
 import { montarVisao } from "../lib/visao";
 import { NOME_FONTE } from "../components/PainelMapa";
 import { PRIORIDADE } from "./Chamados";
+import { BarraAtendimento } from "../components/BarraAtendimento";
+import { ModalWhatsApp } from "../components/CardVeiculo";
+import { kitSugerido, MARCA_ANTES, MARCA_DEPOIS, MARCA_MOTORISTA, prazosDe, textoDoChamado } from "../domain/campo";
 
 const NOME_TIPO: Record<Atualizacao["tipo"], string> = {
   etapa: "Etapa", operacional: "Andamento", justificativa: "Justificativa de espera", observacao: "Observação administrativa", atribuicao: "Responsável", correcao: "Correção",
@@ -23,7 +26,7 @@ const NOME_TIPO: Record<Atualizacao["tipo"], string> = {
 export function ChamadoDetalhe({ id }: { id: string }) {
   const { dados, eu, agora, registrarPosicao, registrar, avisar } = useSOS();
   const c = dados.chamados.find((x) => x.id === id);
-  const [modal, setModal] = useState<null | "atualizar" | "custo" | "report" | { corrige: Atualizacao }>(null);
+  const [modal, setModal] = useState<null | "atualizar" | "custo" | "report" | "whats" | { corrige: Atualizacao }>(null);
   const v = useMemo(() => (c ? montarVisao([c], dados, agora)[0] : null), [c, dados, agora]);
   if (!c || !v || !podeVerChamado(eu, c)) return <Vazio>Chamado não encontrado ou fora do seu acesso. <a href="#/chamados">Voltar</a></Vazio>;
 
@@ -64,6 +67,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
         <div className="dt-acoes">
           {podeAssumir && <button className="btn btn-sec" onClick={async () => { try { await registrar(c, { tipo: "atribuicao", atendente_id: eu.id, descricao: "" }); avisar("ok", "Você assumiu o chamado."); } catch (e) { avisar("erro", (e as Error).message); } }}>Assumir chamado</button>}
           {podeOperar && c.etapa !== "encerrado" && c.etapa !== "cancelado" && <button className="btn btn-sec" onClick={compartilharLocal}>⌖ Enviar minha localização</button>}
+          <button className="btn btn-sec" onClick={() => setModal("whats")}>📋 Status para WhatsApp</button>
           <button className="btn btn-pri" onClick={() => setModal("atualizar")}>+ ADICIONAR ATUALIZAÇÃO</button>
         </div>
       </header>
@@ -76,6 +80,9 @@ export function ChamadoDetalhe({ id }: { id: string }) {
         {c.espera_ate && <div><span>Espera justificada até</span><strong>{dataHora(c.espera_ate)}</strong><small>{c.espera_motivo}</small></div>}
       </section>
 
+      <BarraAtendimento m={v.marcos} prazos={prazosDe(dados.config)} />
+      {v.pedido && <p className="nota-alerta">⏸ Aguardando {v.pedido.texto} (desde {dataHora(v.pedido.desde)}, {v.pedido.quem}). O prazo do reparo está pausado.</p>}
+      <details className="etapas-detalhe"><summary>Ver as 10 etapas detalhadas</summary>
       <ol className="etapas" aria-label="Etapas do atendimento">
         {ETAPAS.map((e) => (
           <li key={e.id} className={`${alcancadas.has(e.id) ? "feita" : ""}${c.etapa === e.id ? " atual" : ""}${e.id === "aguardando" && !alcancadas.has(e.id) && ordemEtapa(c.etapa) > ordemEtapa("aguardando") ? " pulada" : ""}`}>
@@ -83,6 +90,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
           </li>
         ))}
       </ol>
+      </details>
       {c.etapa === "cancelado" && <p className="nota-alerta">Chamado cancelado.</p>}
 
       <div className="detalhe-grade">
@@ -116,6 +124,13 @@ export function ChamadoDetalhe({ id }: { id: string }) {
         </section>
 
         <div className="coluna-lateral">
+          <Evidencias linha={linha} anexos={anexos} />
+          <section className="bloco kit">
+            <h2>Kit para levar na viatura</h2>
+            {(() => { const k = kitSugerido(textoDoChamado(c, v.ocorrencia?.nome)); return (<>
+              <small className="sub">{k.kits.length ? `Sugerido pelo sintoma: ${k.kits.join(", ")}` : "Sintoma sem kit específico: itens básicos"}</small>
+              <ul className="kit-lista">{k.itens.map((i) => <li key={i}>☐ {i}</li>)}</ul></>); })()}
+          </section>
           <section className="bloco">
             <h2>Dados do chamado</h2>
             <dl className="dados-lista">
@@ -168,6 +183,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
       {modal === "atualizar" && <ModalAtualizacao chamado={c} aoFechar={() => setModal(null)} />}
       {modal && typeof modal === "object" && <ModalAtualizacao chamado={c} corrige={modal.corrige} aoFechar={() => setModal(null)} />}
       {modal === "report" && <ModalReporteRapido placa={c.placa} c={c} aoFechar={() => setModal(null)} />}
+      {modal === "whats" && <ModalWhatsApp v={v} aoFechar={() => setModal(null)} />}
       {modal === "custo" && <ModalCusto chamado={c} aoFechar={() => setModal(null)} />}
     </div>
   );
@@ -197,5 +213,25 @@ function ModalCusto({ chamado, aoFechar }: { chamado: Chamado; aoFechar: () => v
       </div>
       {erro && <p className="erro-texto" role="alert">{erro}</p>}
     </Modal>
+  );
+}
+
+/** Evidências de campo: fotos do antes e do depois e a confirmação do motorista. */
+function Evidencias({ linha, anexos }: { linha: Atualizacao[]; anexos: import("../domain/tipos").Anexo[] }) {
+  const antes = linha.filter((a) => a.descricao.includes(MARCA_ANTES)).map((a) => a.id);
+  const depois = linha.filter((a) => a.descricao.includes(MARCA_DEPOIS) || a.descricao.includes(MARCA_MOTORISTA)).map((a) => a.id);
+  const conf = linha.find((a) => a.descricao.includes(MARCA_MOTORISTA));
+  const fotosAntes = anexos.filter((x) => x.atualizacao_id && antes.includes(x.atualizacao_id));
+  const fotosDepois = anexos.filter((x) => x.atualizacao_id && depois.includes(x.atualizacao_id) && !/assinatura-motorista/.test(x.nome));
+  const assinatura = anexos.filter((x) => /assinatura-motorista/.test(x.nome));
+  const confTxt = conf?.descricao.match(new RegExp(`${MARCA_MOTORISTA}: ([^·]+)`))?.[1]?.trim();
+  return (
+    <section className="bloco evidencias">
+      <h2>Evidências de campo</h2>
+      <h3>Antes</h3>{fotosAntes.length ? <ListaAnexos anexos={fotosAntes} /> : <p className="sub">Sem fotos do antes.</p>}
+      <h3>Depois</h3>{fotosDepois.length ? <ListaAnexos anexos={fotosDepois} /> : <p className="sub">Sem fotos do depois.</p>}
+      <h3>Motorista</h3>
+      {conf ? <><p className="ev-ok">✓ {confTxt}{conf.descricao.includes("por telefone") ? " · confirmou por telefone" : ""}</p>{assinatura.length > 0 && <ListaAnexos anexos={assinatura} />}</> : <p className="sub">Confirmação pedida ao liberar.</p>}
+    </section>
   );
 }

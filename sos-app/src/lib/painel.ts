@@ -1,10 +1,8 @@
 // Números do Dashboard que não estão em indicadores.ts: tempo por etapa, ocorrências (Pareto),
 // filiais e placas reincidentes. Só acompanhamento (sem valores financeiros).
 // Funções puras: recebem os chamados já filtrados (permissão, filial e atendente).
-import { ordemEtapa } from "../domain/regras";
+import { marcosDoChamado, NOME_TRECHO } from "../domain/campo";
 import type { Chamado, Dados } from "../domain/tipos";
-
-const H = 3_600_000;
 
 export interface EtapaTempo { id: string; nome: string; horas: number; }
 export interface ItemPareto { id: string; nome: string; valor: number; acumulado: number; }
@@ -41,31 +39,20 @@ export function resumirPainel(
   const ids = new Set(validos.map((c) => c.id));
   const doPeriodo = validos.filter((c) => Date.parse(c.aberto_em) >= ini && Date.parse(c.aberto_em) <= fim);
 
-  // Tempo por etapa (média dos chamados liberados abertos no período).
-  const etapasPorChamado = new Map<string, { em: number; ordem: number }[]>();
-  for (const a of d.atualizacoes) {
-    if (a.tipo !== "etapa" || !a.etapa || !ids.has(a.chamado_id)) continue;
-    const l = etapasPorChamado.get(a.chamado_id) ?? [];
-    l.push({ em: Date.parse(a.criado_em), ordem: ordemEtapa(a.etapa) });
-    etapasPorChamado.set(a.chamado_id, l);
-  }
-  const soma = { aberto: 0, prestador: 0, servico: 0 };
+  // Tempo por trecho (média dos chamados liberados abertos no período): despacho, deslocamento, no local, reparo
+  // (sem as pausas) e o tempo aguardando peça/terceiro. Mostra se o atraso é na estrada ou no conserto.
   const liberados = doPeriodo.filter((c) => c.liberado_em);
+  const soma = [0, 0, 0, 0], ats = d.atualizacoes.filter((a) => ids.has(a.chamado_id));
+  let pausa = 0;
   for (const c of liberados) {
-    const t0 = Date.parse(c.aberto_em), tL = Date.parse(c.liberado_em!);
-    const ev = etapasPorChamado.get(c.id) ?? [];
-    const primeira = (o: number) => { const l = ev.filter((e) => e.ordem >= o && e.em >= t0 && e.em <= tL).map((e) => e.em); return l.length ? Math.min(...l) : null; };
-    const tS = primeira(ordemEtapa("diagnostico")) ?? tL;
-    const tP = Math.min(primeira(ordemEtapa("deslocamento")) ?? tS, tS);
-    soma.aberto += Math.max(0, tP - t0);
-    soma.prestador += Math.max(0, tS - tP);
-    soma.servico += Math.max(0, tL - tS);
+    const m = marcosDoChamado(c, ats, Date.parse(c.liberado_em!));
+    m.trechoMin.forEach((x, k) => { soma[k] += x ?? 0; });
+    pausa += m.pausaMin;
   }
   const n = liberados.length || 1;
   const tempoEtapas: EtapaTempo[] = [
-    { id: "aberto", nome: "Aberto até acionar", horas: soma.aberto / n / H },
-    { id: "prestador", nome: "Aguardando prestador", horas: soma.prestador / n / H },
-    { id: "servico", nome: "Em serviço", horas: soma.servico / n / H },
+    ...NOME_TRECHO.map((nome, k) => ({ id: ["despacho", "deslocamento", "local", "reparo"][k], nome, horas: soma[k] / n / 60 })),
+    { id: "peca", nome: "Aguardando peça/terceiro", horas: pausa / n / 60 },
   ];
 
   // Ocorrências em ordem decrescente com o % acumulado (Pareto): 7 maiores + "Outros".

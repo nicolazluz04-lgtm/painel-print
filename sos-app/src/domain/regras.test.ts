@@ -162,13 +162,14 @@ describe("dados de exemplo e relatórios", () => {
 });
 
 describe("status passo a passo do card", () => {
-  it("agrupa as 10 etapas em Aberto, Aguardando prestador, Em serviço e Liberado", () => {
+  it("agrupa as 10 etapas em Aberto, Despachada, No local, Em reparo e Liberado", () => {
     const nome = (e: Parameters<typeof faseDoCard>[0]) => FASES_CARD[faseDoCard(e)]?.nome;
-    expect(["aberto", "equipe_acionada", "responsavel_atribuido"].map((e) => nome(e as never))).toEqual(["Aberto", "Aberto", "Aberto"]);
-    expect(nome("deslocamento")).toBe("Aguardando prestador");
-    expect(nome("chegada")).toBe("Aguardando prestador");
-    expect(nome("diagnostico")).toBe("Em serviço");
-    expect(nome("aguardando")).toBe("Em serviço");
+    expect(["aberto", "equipe_acionada", "responsavel_atribuido"].map((e) => nome(e as never))).toEqual(["Chamado aberto", "Chamado aberto", "Chamado aberto"]);
+    expect(nome("deslocamento")).toBe("Viatura despachada");
+    expect(nome("chegada")).toBe("Mecânico no local");
+    expect(nome("diagnostico")).toBe("Mecânico no local");
+    expect(nome("execucao")).toBe("Em reparo");
+    expect(nome("aguardando")).toBe("Em reparo");
     expect(nome("liberado")).toBe("Liberado");
     expect(nome("encerrado")).toBe("Liberado");
     expect(faseDoCard("cancelado")).toBe(-1);

@@ -99,8 +99,19 @@ Cálculos em `sos-app/src/lib/indicadores.ts`:
 O painel é só de acompanhamento: não há tela Financeiro, passo Pagamento nem perfil Analista financeiro (removidos em dezembro/2026).
 As tabelas `sos_pagamentos` e as migrações 103/107 continuam no banco, sem uso pela tela.
 
-- **Status no card**: Aberto → Aguardando prestador → Em serviço → Liberado. Cada botão grava uma etapa na linha do tempo
-  (Aguardando prestador = "Deslocamento iniciado", Em serviço = "Execução do serviço", Liberado = "Veículo liberado"), com o nome de quem clicou.
+- **Status no card (5 passos com horário)**: Aberto → Despachada → No local → Em reparo → Liberado. Cada botão grava uma etapa na linha do tempo
+  (Despachada = "Deslocamento iniciado", No local = "Chegada ao local", Em reparo = "Execução do serviço", Liberado = "Veículo liberado"),
+  com o nome de quem clicou; o horário de cada passo aparece no próprio botão e na barra da página do chamado.
+- **Cronômetro de prazo por etapa** (`domain/campo.ts`): despacho 15 min, deslocamento 90 min, no local até o reparo 30 min, reparo 180 min
+  (editáveis em Configurações → Prazo por etapa, guardados no `metas` jsonb). Verde até 80%, amarelo até 100%, vermelho estourado.
+- **Aguardando peça/terceiro**: botão "⏸ Peça" no card; pausa o cronômetro do reparo, registra uma justificativa até a previsão
+  (o chamado não fica crítico por falta de atualização) e aparece em "Compras / Almoxarifado" no Atendimento. "▶ Peça chegou" retoma.
+- **Evidências**: fotos do ANTES (ao ir para Em reparo) e do DEPOIS (ao liberar), e a **confirmação do motorista** ao liberar
+  (assinatura com o dedo, anexada como `assinatura-motorista.png`, ou "confirmou por telefone"). Tudo é anexo da linha do tempo; sem colunas novas.
+- **Status para WhatsApp**: monta a mensagem (placa, local, responsável, previsão, status) para copiar ou abrir no wa.me. Nada é enviado sozinho.
+- **Kit sugerido**: pelo sintoma (elétrica, ar/freio, arrefecimento, pneu, motor, transmissão, suspensão) na abertura da O.S. e no chamado.
+- **Abertura**: botão "🚨 Novo socorro rápido" no Atendimento; ao digitar a placa aparecem os últimos atendimentos dela.
+  Motor do veículo não aparece: nem a Sascar nem o cadastro têm esse dado.
 - **Liberado exige a forma de pagamento do prestador**: **Faturado** (prazo em dias) ou **PIX** (tipo da chave, chave e valor).
   Sem isso o veículo não é liberado (no card, na mudança de etapa da página do chamado e na camada de dados: `domain/liberacao.ts`).
   A forma de pagamento fica escrita no registro da liberação na linha do tempo ("Forma de pagamento: PIX (CNPJ: …) · R$ …").
@@ -207,3 +218,10 @@ Clicar num número do Dashboard abre o Atendimento já filtrado.
 - Mudança feita em outra aba ou por outra pessoa chega sozinha: aviso "Carlos: DEM-2C12 → Deslocamento iniciado" e o card pisca por alguns segundos.
 - Tema trocado numa aba vale para as outras.
 
+
+## Modo TV e equipe
+
+- **Modo TV** (`#/tv`, botão "📺 Modo TV" no topo): sem menu, letras grandes, troca de quadro a cada 20 s
+  (Agora, Fila por etapa, Equipe, Indicadores das últimas 24 h, Mapa). Setas trocam, espaço pausa, Esc volta ao Atendimento.
+- **Equipe agora** (Atendimento): cada atendente como Disponível, Em deslocamento, Em atendimento ou Aguardando peça, com a placa e o local
+  do chamado atual. Calculado das etapas dos chamados; não usa GPS do celular.

@@ -9,6 +9,8 @@ import { useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
 import { aplicarFiltros, COR_SEM_RESPONSAVEL, FILTROS_VAZIOS, ordenarPorGravidade, useFiltros, useVisao, type Filtros } from "../lib/visao";
 import { contarOperacao } from "./Dashboard";
+import { FaixaEquipe, PainelCompras } from "../components/Equipe";
+import { podeAbrirChamado } from "../domain/permissoes";
 
 /** Abre o Atendimento com um filtro (usado pelos números e sugestões do Dashboard). */
 export function irParaAtendimento(filtro: Partial<Filtros> = {}) {
@@ -42,6 +44,7 @@ export function Atendimento() {
     <div className="pagina atendimento pn">
       <div className="pagina-topo pn-cab">
         <h1>Atendimento {ehFilial && <small>· {dados.filiais.find((x) => x.id === eu.filial_id)?.nome}</small>}</h1>
+        {podeAbrirChamado(eu, eu.filial_id) && <button type="button" className="btn btn-socorro" onClick={() => window.dispatchEvent(new Event("abrir-os"))}>🚨 Novo socorro rápido</button>}
         <span className="pn-hora">Mais graves primeiro · atualiza sozinho · {agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
       </div>
 
@@ -63,6 +66,9 @@ export function Atendimento() {
         <input type="search" className="filtro-placa" placeholder="Placa" aria-label="Placa" value={f.placa} onChange={(e) => mudar({ placa: e.target.value.toUpperCase() })} />
         {filtrosAtivos > 0 && <button className="btn btn-link" onClick={limpar}>Limpar filtros ({filtrosAtivos})</button>}
       </div>
+
+      {!ehFilial && <FaixaEquipe atendentes={atendentes} visao={visao} aoAbrir={(id) => irPara(`chamados/${id}`)} />}
+      <PainelCompras visao={base} agora={agora} aoAbrir={(id) => irPara(`chamados/${id}`)} />
 
       <section className="pn-meio" aria-label="Fila de atendimento e mapa">
         <div className="pn-fila">

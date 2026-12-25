@@ -2,14 +2,14 @@
 // aqui ela serve para esconder o que o perfil não usa e para o modo demonstração recusar a gravação.
 import type { Chamado, Perfil, Usuario } from "./tipos";
 
-export type Tela = "dashboard" | "atendimento" | "mapa" | "chamados" | "cadastros" | "relatorios" | "notificacoes" | "auditoria" | "configuracoes";
+export type Tela = "dashboard" | "tv" | "atendimento" | "mapa" | "chamados" | "cadastros" | "relatorios" | "notificacoes" | "auditoria" | "configuracoes";
 
-const TODAS: Tela[] = ["dashboard", "atendimento", "mapa", "chamados", "cadastros", "relatorios", "notificacoes", "auditoria", "configuracoes"];
+const TODAS: Tela[] = ["dashboard", "tv", "atendimento", "mapa", "chamados", "cadastros", "relatorios", "notificacoes", "auditoria", "configuracoes"];
 const TELAS: Record<Perfil, Tela[]> = {
   supervisor: TODAS,
   adm: TODAS,
   equipe: TODAS,
-  filial: ["dashboard", "atendimento", "mapa", "chamados"],
+  filial: ["dashboard", "tv", "atendimento", "mapa", "chamados"],
 };
 
 /** Supervisor e Administrador: além de ver e editar tudo, são os únicos que EXCLUEM e que definem acessos (usuários e senhas). */

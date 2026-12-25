@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NOME_PERFIL, podeAbrirChamado, podeVerTela, type Tela } from "../domain/permissoes";
+import { NOME_PERFIL, podeAbrirChamado, podeExcluir, podeVerTela, type Tela } from "../domain/permissoes";
 import { useSOS } from "../data/store";
 import { irPara } from "../lib/rota";
 import { Bolinha } from "./ui";
@@ -17,9 +17,11 @@ const MENU: { tela: Tela; nome: string; icone: string }[] = [
   { tela: "atendimento", nome: "Atendimento", icone: "◫" },
   { tela: "mapa", nome: "Mapa operacional", icone: "⌖" },
   { tela: "chamados", nome: "Chamados SOS", icone: "☰" },
+  { tela: "fechamento", nome: "Relatório de fechamento", icone: "✓" },
   { tela: "relatorios", nome: "Custos e relatórios", icone: "▤" },
   { tela: "cadastros", nome: "Cadastros", icone: "⚙" },
   { tela: "notificacoes", nome: "WhatsApp e notificações", icone: "✉" },
+  { tela: "exclusoes", nome: "Pedidos de exclusão", icone: "⌫" },
   { tela: "auditoria", nome: "Auditoria", icone: "⎘" },
   { tela: "configuracoes", nome: "Configurações", icone: "⚒" },
 ];
@@ -27,6 +29,8 @@ const MENU: { tela: Tela; nome: string; icone: string }[] = [
 export function Layout({ tela, children, novaOS = false }: { tela: string; children: ReactNode; novaOS?: boolean }) {
   const { eu, arm, sair, avisos, sinc, agora } = useSOS();
   const abas = useAbasConectadas();
+  const { dados } = useSOS();
+  const pendentesExclusao = dados.solicitacoes.filter((x) => x.status === "pendente" && (podeExcluir(eu) || x.solicitado_por === eu.id)).length;
   const segSinc = Math.max(0, Math.round((agora.getTime() - sinc.em) / 1000));
   const [aberto, setAberto] = useState(false);
   const [janelaOS, setJanelaOS] = useState(false);
@@ -49,7 +53,7 @@ export function Layout({ tela, children, novaOS = false }: { tela: string; child
         <nav>
           {MENU.filter((m) => podeVerTela(eu, m.tela)).map((m) => (
             <a key={m.tela} href={`#/${m.tela}`} className={tela === m.tela ? "ativo" : ""} onClick={() => setAberto(false)} aria-current={tela === m.tela ? "page" : undefined}>
-              <span className="nav-icone" aria-hidden>{m.icone}</span>{m.nome}
+              <span className="nav-icone" aria-hidden>{m.icone}</span>{m.nome}{m.tela === "exclusoes" && pendentesExclusao > 0 && <b className="nav-selo" aria-label={`${pendentesExclusao} pendente(s)`}>{pendentesExclusao}</b>}
             </a>
           ))}
         </nav>

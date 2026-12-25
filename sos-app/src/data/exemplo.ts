@@ -41,6 +41,7 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     u("us-julia", "Júlia", "equipe", "#db2777", true),
     u("us-filial-sp", "Filial São Paulo", "filial", "#64748b", false, "fi-sao-paulo"),
     u("us-adm", "Administrador", "adm", "#334155", false),
+    u("us-gerente", "Gerente", "gerente", "#475569", false),
   ];
   const atendentes = usuarios.filter((x) => x.atendente);
 
@@ -216,6 +217,6 @@ export function dadosDeExemplo(agora = new Date()): Dados {
     usuarios, filiais, motoristas, marcas, modelos, tipos_veiculo: TIPOS_VEICULO, veiculos,
     tipos_ocorrencia: TIPOS_OCORRENCIA, categorias_despesa: CATEGORIAS_DESPESA,
     responsaveis: filiais.map((f, i) => ({ id: `rs-${i + 1}`, nome: `Gestor ${f.cidade} (exemplo)`, cargo: "Gerente de filial", telefone: f.telefone, email: `gestor${i + 1}@exemplo.invalid`, filial_id: f.id })),
-    chamados, atualizacoes, anexos: [], reportes, custos, posicoes, notificacoes: [], auditoria: [], config: { ...CONFIG_PADRAO },
+    chamados, atualizacoes, anexos: [], reportes, custos, posicoes, notificacoes: [], auditoria: [], solicitacoes: [], config: { ...CONFIG_PADRAO },
   };
 }

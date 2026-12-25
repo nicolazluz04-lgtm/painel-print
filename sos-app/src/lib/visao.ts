@@ -6,6 +6,7 @@ import { chamadoAberto, normalizarPlaca, situacao, type Situacao } from "../doma
 import type { Chamado, Dados, Filial, FontePosicao, TipoOcorrencia, TipoVeiculo, Usuario } from "../domain/tipos";
 import { useChamadosVisiveis, useSOS } from "../data/store";
 import { marcosDoChamado, pedidoPendente, type Marcos } from "../domain/campo";
+import { analisarRecorrencia, type Recorrencia } from "../domain/recorrencia";
 import type { Atualizacao } from "../domain/tipos";
 
 export const COR_SEM_RESPONSAVEL = "#94a3b8";
@@ -26,6 +27,8 @@ export interface ChamadoVisao {
   marcos: Marcos;
   /** O que está faltando quando aguarda peça/terceiro. */
   pedido: { desde: string; texto: string; quem: string } | null;
+  /** Recorrência do mesmo carro até a abertura deste chamado (análise automática). */
+  rec: Recorrencia | null;
 }
 
 /** Chamado sem tipologia gravada: deduz pelo modelo/marca para mostrar a figura certa (Cavalo, Carreta, Truck, Van). */
@@ -56,6 +59,7 @@ export function montarVisao(chamados: Chamado[], d: Dados, agora: Date): Chamado
       situacao: situacao(c),
       marcos: marcosDoChamado(c, ats, agora.getTime()),
       pedido: pedidoPendente(c, ats),
+      rec: analisarRecorrencia(c.placa, d.chamados, d.tipos_ocorrencia, Date.parse(c.aberto_em), c),
       posicao: ultimaPos.get(c.id) ?? (c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng, quando: c.aberto_em, fonte: c.demo ? "demo" : "abertura" } : null),
     };
   });

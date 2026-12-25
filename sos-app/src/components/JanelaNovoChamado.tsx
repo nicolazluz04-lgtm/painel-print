@@ -3,13 +3,14 @@
 // Matriz de Defeitos, filial automática entre as 14 fixas, motorista, telefone e descrição.
 // Local, GPS e fotos ficam em "Mais detalhes". Abre por cima da tela atual.
 import { kitSugerido, textoDoChamado } from "../domain/campo";
+import { analisarRecorrencia } from "../domain/recorrencia";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Modal, SeletorArquivos } from "./ui";
 import { pendenciaAbertura } from "../domain/abertura";
 import { carregarMatriz, complementoObrigatorio, GRUPOS_DEFEITO, ocorrenciaDoGrupo, rotuloComplemento, type MatrizDefeitos } from "../domain/defeitos";
 import { FILIAIS_PRINT } from "../domain/filiais";
 import { normalizarPlaca, placaValida } from "../domain/regras";
-import { type Carga, type Desenho, type Prioridade } from "../domain/tipos";
+import { type Carga, type Chamado, type Desenho, type Prioridade } from "../domain/tipos";
 import { desenhoDaTipologia, desenhoDoModelo, TIPOLOGIAS_PRINCIPAIS } from "../domain/tipologia";
 import { FiguraVeiculo } from "./VehicleIcon";
 import { useSOS } from "../data/store";
@@ -174,6 +175,8 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
   }
 
   const atendentes = dados.usuarios.filter((u) => u.atendente && u.ativo && eu.perfil !== "filial");
+  const recNova = valida ? analisarRecorrencia(normalizarPlaca(placa), [...dados.chamados, { ...({} as Chamado), id: "_nova", placa: normalizarPlaca(placa), etapa: "aberto", aberto_em: new Date().toISOString(),
+    sistema_defeito: form.sistema_defeito, item_defeito: form.item_defeito, tipo_ocorrencia_id: form.tipo_ocorrencia_id }], dados.tipos_ocorrencia, Date.now() + 1000) : null;
   const historico = dados.chamados.filter((x) => x.placa === normalizarPlaca(placa)).sort((a, b) => b.aberto_em.localeCompare(a.aberto_em));
   const kit = kitSugerido(textoDoChamado({ descricao: form.descricao, grupo_defeito: form.grupo_defeito, sistema_defeito: form.sistema_defeito, item_defeito: form.item_defeito, falha_defeito: form.falha_defeito },
     dados.tipos_ocorrencia.find((t) => t.id === form.tipo_ocorrencia_id)?.nome));
@@ -220,7 +223,8 @@ export function JanelaNovoChamado({ aoFechar, placaInicial = "", descricaoInicia
         <div className={`os-sascar ${sascar.tipo}`} role="status" aria-live="polite"><ResumoSascar estado={sascar} valida={valida} /></div>
         {valida && historico.length > 0 && (
           <div className="os-historico" aria-label="Histórico recente da placa">
-            <span className="campo-rotulo">Últimos atendimentos desta placa ({historico.length}{historico.length >= 3 ? " · reincidente" : ""})</span>
+            <span className="campo-rotulo">Últimos atendimentos desta placa ({historico.length})</span>
+            {recNova && <p className={`os-rec rec-${recNova.nivel}`} role="alert">🔁 <strong>{recNova.retornoDias != null ? "Possível retrabalho" : "Carro recorrente"}</strong> · {recNova.resumo}. {recNova.recomendacao}</p>}
             <ul>{historico.slice(0, 4).map((h) => (
               <li key={h.id}><time>{new Date(h.aberto_em).toLocaleDateString("pt-BR")}</time> <strong>{dados.tipos_ocorrencia.find((t) => t.id === h.tipo_ocorrencia_id)?.nome ?? "—"}</strong> <span>{h.falha_defeito || h.descricao}</span></li>
             ))}</ul>

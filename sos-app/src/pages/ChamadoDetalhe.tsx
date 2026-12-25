@@ -16,6 +16,10 @@ import { montarVisao } from "../lib/visao";
 import { NOME_FONTE } from "../components/PainelMapa";
 import { PRIORIDADE } from "./Chamados";
 import { BarraAtendimento } from "../components/BarraAtendimento";
+import { ModalExcluirChamado, ModalPedirExclusao } from "../components/PedidoExclusao";
+import { podeExcluir, podeSolicitarExclusao, somenteLeitura } from "../domain/permissoes";
+import { irPara } from "../lib/rota";
+import { mensagemDe, ModalMensagem, type ItemMensagem } from "../components/Mensagens";
 import { ModalWhatsApp } from "../components/CardVeiculo";
 import { kitSugerido, MARCA_ANTES, MARCA_DEPOIS, MARCA_MOTORISTA, prazosDe, textoDoChamado } from "../domain/campo";
 
@@ -26,7 +30,8 @@ const NOME_TIPO: Record<Atualizacao["tipo"], string> = {
 export function ChamadoDetalhe({ id }: { id: string }) {
   const { dados, eu, agora, registrarPosicao, registrar, avisar } = useSOS();
   const c = dados.chamados.find((x) => x.id === id);
-  const [modal, setModal] = useState<null | "atualizar" | "custo" | "report" | "whats" | { corrige: Atualizacao }>(null);
+  const [msg, setMsg] = useState<ItemMensagem | null>(null);
+  const [modal, setModal] = useState<null | "atualizar" | "custo" | "report" | "whats" | "pedir" | "excluir" | { corrige: Atualizacao }>(null);
   const v = useMemo(() => (c ? montarVisao([c], dados, agora)[0] : null), [c, dados, agora]);
   if (!c || !v || !podeVerChamado(eu, c)) return <Vazio>Chamado não encontrado ou fora do seu acesso. <a href="#/chamados">Voltar</a></Vazio>;
 
@@ -68,7 +73,9 @@ export function ChamadoDetalhe({ id }: { id: string }) {
           {podeAssumir && <button className="btn btn-sec" onClick={async () => { try { await registrar(c, { tipo: "atribuicao", atendente_id: eu.id, descricao: "" }); avisar("ok", "Você assumiu o chamado."); } catch (e) { avisar("erro", (e as Error).message); } }}>Assumir chamado</button>}
           {podeOperar && c.etapa !== "encerrado" && c.etapa !== "cancelado" && <button className="btn btn-sec" onClick={compartilharLocal}>⌖ Enviar minha localização</button>}
           <button className="btn btn-sec" onClick={() => setModal("whats")}>📋 Status para WhatsApp</button>
-          <button className="btn btn-pri" onClick={() => setModal("atualizar")}>+ ADICIONAR ATUALIZAÇÃO</button>
+          {podeSolicitarExclusao(eu) && <button className="btn btn-perigo-sec" onClick={() => setModal("pedir")}>Solicitar exclusão</button>}
+          {podeExcluir(eu) && <button className="btn btn-perigo-sec" onClick={() => setModal("excluir")}>Excluir O.S.</button>}
+          {!somenteLeitura(eu) && <button className="btn btn-pri" onClick={() => setModal("atualizar")}>+ ADICIONAR ATUALIZAÇÃO</button>}
         </div>
       </header>
 
@@ -81,7 +88,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
       </section>
 
       <BarraAtendimento m={v.marcos} prazos={prazosDe(dados.config)} />
-      {v.pedido && <p className="nota-alerta">⏸ Aguardando {v.pedido.texto} (desde {dataHora(v.pedido.desde)}, {v.pedido.quem}). O prazo do reparo está pausado.</p>}
+      {v.pedido && <p className="nota-alerta">⏸ {/^aguardando\b/i.test(v.pedido.texto) ? v.pedido.texto.replace(/\.$/, "") : `Aguardando ${v.pedido.texto}`} (desde {dataHora(v.pedido.desde)}, {v.pedido.quem}). O prazo do reparo está pausado.</p>}
       <details className="etapas-detalhe"><summary>Ver as 10 etapas detalhadas</summary>
       <ol className="etapas" aria-label="Etapas do atendimento">
         {ETAPAS.map((e) => (
@@ -113,7 +120,8 @@ export function ChamadoDetalhe({ id }: { id: string }) {
                   <div className="lt-rodape">
                     <span>{a.usuario_nome}</span>
                     {a.lat != null && <span>⌖ {a.lat.toFixed(4)}, {a.lng?.toFixed(4)}</span>}
-                    {a.tipo !== "correcao" && a.etapa !== "aberto" && <button className="btn-link" onClick={() => setModal({ corrige: a })}>Corrigir</button>}
+                    {!somenteLeitura(eu) && a.tipo !== "correcao" && a.etapa !== "aberto" && <button className="btn-link" onClick={() => setModal({ corrige: a })}>Corrigir</button>}
+                    {(() => { const m = mensagemDe(a, c, dados); return m && <button className="btn-link" onClick={() => setMsg({ a, c, m })} aria-label={`Mensagem: ${m.titulo}`}>📋 Mensagem</button>; })()}
                   </div>
                   <ListaAnexos anexos={dados.anexos.filter((x) => x.atualizacao_id === a.id)} />
                 </div>
@@ -124,6 +132,16 @@ export function ChamadoDetalhe({ id }: { id: string }) {
         </section>
 
         <div className="coluna-lateral">
+          {v.rec && (
+            <section className={`bloco recorrencia rec-${v.rec.nivel}`} aria-label="Recorrência do veículo">
+              <h2>🔁 Recorrência {v.rec.nivel === "alta" ? "alta" : "média"} <small>análise automática</small></h2>
+              <ul>{v.rec.motivos.map((m) => <li key={m}>{m.replace(/^./, (x) => x.toUpperCase())}</li>)}</ul>
+              <p className="rec-recomendacao"><strong>O que fazer:</strong> {v.rec.recomendacao}</p>
+              <ol className="rec-hist">{v.rec.chamados.filter((x) => x.id !== c.id).slice(0, 5).map((x) => (
+                <li key={x.id}><a href={`#/chamados/${x.id}`}>OS #{x.numero}</a> · {data(x.aberto_em)} · {x.falha_defeito || dados.tipos_ocorrencia.find((t) => t.id === x.tipo_ocorrencia_id)?.nome || x.descricao}</li>
+              ))}</ol>
+            </section>
+          )}
           <Evidencias linha={linha} anexos={anexos} />
           <section className="bloco kit">
             <h2>Kit para levar na viatura</h2>
@@ -169,7 +187,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
           </section>
 
           <section className="bloco">
-            <div className="secao-topo"><h2>Histórico da placa</h2><button className="cv-btn-reporte" onClick={() => setModal("report")}>✎ Report</button></div>
+            <div className="secao-topo"><h2>Histórico da placa</h2>{!somenteLeitura(eu) && <button className="cv-btn-reporte" onClick={() => setModal("report")}>✎ Report</button>}</div>
             {outros.length + reportes.length === 0 ? <p className="sub">Sem outras ocorrências.</p> : (
               <ul className="historico">
                 {outros.map((o) => <li key={o.id}><a href={`#/chamados/${o.id}`}>Chamado #{o.numero}</a> · {data(o.aberto_em)} · {nomeEtapa(o.etapa)}</li>)}
@@ -183,6 +201,9 @@ export function ChamadoDetalhe({ id }: { id: string }) {
       {modal === "atualizar" && <ModalAtualizacao chamado={c} aoFechar={() => setModal(null)} />}
       {modal && typeof modal === "object" && <ModalAtualizacao chamado={c} corrige={modal.corrige} aoFechar={() => setModal(null)} />}
       {modal === "report" && <ModalReporteRapido placa={c.placa} c={c} aoFechar={() => setModal(null)} />}
+      {msg && <ModalMensagem item={msg} aoFechar={() => setMsg(null)} />}
+      {modal === "pedir" && <ModalPedirExclusao alvo={{ tipo: "chamado", id: c.id, nome: `O.S. #${c.numero} · ${formatarPlaca(c.placa)}` }} aoFechar={() => setModal(null)} />}
+      {modal === "excluir" && <ModalExcluirChamado chamado={c} aoFechar={() => setModal(null)} aoExcluir={() => irPara("chamados")} />}
       {modal === "whats" && <ModalWhatsApp v={v} aoFechar={() => setModal(null)} />}
       {modal === "custo" && <ModalCusto chamado={c} aoFechar={() => setModal(null)} />}
     </div>

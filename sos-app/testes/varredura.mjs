@@ -11,6 +11,7 @@ const CHAVE = "gestao-sos-demo-v6";
 const PERFIS = [
   { login: "ana", nome: "Supervisor" }, { login: "adm", nome: "Administrador" }, { login: "marcos", nome: "Atendente técnico" },
   { login: "filial-sp", nome: "Filial" },
+  { login: "gerente", nome: "Gerente" },
 ];
 const CADASTROS = ["usuarios", "filiais", "motoristas", "veiculos", "marcas", "modelos", "tipos_veiculo", "tipos_ocorrencia", "responsaveis", "categorias_despesa"];
 const NAO_CLICAR = /^(Sair)$/;

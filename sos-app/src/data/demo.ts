@@ -15,6 +15,8 @@ export function lerDemo(): Dados {
     if (t) {
       const d = JSON.parse(t) as Dados; d.config = { ...CONFIG_PADRAO, ...d.config };
       d.usuarios.forEach((u) => { if (!u.login) u.login = u.id.replace(/^us-/, ""); });
+      d.solicitacoes ??= [];
+      if (!d.usuarios.some((u) => u.id === "us-gerente")) { const g = dadosDeExemplo().usuarios.find((u) => u.id === "us-gerente"); if (g) d.usuarios.push(g); }
       return d;
     }
   } catch { /* dados corrompidos: recria */ }
@@ -90,6 +92,20 @@ export function criarDemo(usuario: Usuario): Armazenamento {
       if (i < 0) return;
       auditar("excluir", col, id, arr[i], null);
       arr.splice(i, 1);
+      gravar(d);
+    },
+    async excluirChamado(id: string, motivo: string) {
+      if (usuario.perfil !== "supervisor" && usuario.perfil !== "adm") throw new Error("Só o supervisor e o administrador excluem O.S.");
+      const c = d.chamados.find((x) => x.id === id);
+      if (!c) throw new Error("O.S. não encontrada.");
+      auditar("excluir", "chamados", id, { ...c, motivo_exclusao: motivo }, null);
+      d.anexos = d.anexos.filter((x) => x.chamado_id !== id);
+      d.custos = d.custos.filter((x) => x.chamado_id !== id);
+      d.posicoes = d.posicoes.filter((x) => x.chamado_id !== id);
+      d.notificacoes = d.notificacoes.filter((x) => x.chamado_id !== id);
+      d.reportes.forEach((r) => { if (r.chamado_id === id) r.chamado_id = null; });
+      d.atualizacoes = d.atualizacoes.filter((x) => x.chamado_id !== id);
+      d.chamados = d.chamados.filter((x) => x.id !== id);
       gravar(d);
     },
     async salvarConfig(cfg: Config) {

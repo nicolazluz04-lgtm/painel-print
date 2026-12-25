@@ -1,7 +1,7 @@
 // Modelo de dados do Sistema de Gestão SOS.
 // Os mesmos nomes de campo são usados no banco (supabase/migrations/1xx_sos_*.sql) e no modo demonstração.
 
-export type Perfil = "supervisor" | "adm" | "equipe" | "filial";
+export type Perfil = "supervisor" | "adm" | "equipe" | "filial" | "gerente";
 
 export interface Usuario {
   id: string;
@@ -240,7 +240,26 @@ export interface Dados {
   posicoes: Posicao[];
   notificacoes: Notificacao[];
   auditoria: Auditoria[];
+  /** Pedidos de exclusão (o atendente pede; supervisor/administrador aprovam). */
+  solicitacoes: SolicitacaoExclusao[];
   config: Config;
+}
+
+export interface SolicitacaoExclusao {
+  id: string;
+  /** "chamado" (O.S.) ou a coleção do cadastro (filiais, veiculos, motoristas…). */
+  alvo_tipo: string;
+  alvo_id: string;
+  alvo_nome: string;
+  motivo: string;
+  solicitado_por: string | null;
+  solicitado_nome: string;
+  criado_em: string;
+  status: "pendente" | "aprovada" | "recusada";
+  decidido_por: string | null;
+  decidido_nome: string;
+  decidido_em: string | null;
+  resposta: string;
 }
 
 export type Colecao = Exclude<keyof Dados, "config">;

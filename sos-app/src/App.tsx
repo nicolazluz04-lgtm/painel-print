@@ -19,6 +19,8 @@ import { Notificacoes } from "./pages/Notificacoes";
 import { AuditoriaPagina } from "./pages/Auditoria";
 import { Configuracoes } from "./pages/Configuracoes";
 import { ModoTV } from "./pages/ModoTV";
+import { Exclusoes } from "./pages/Exclusoes";
+import { Fechamento } from "./pages/Fechamento";
 
 const CHAVE_DEMO = "gestao-sos-demo-usuario";
 
@@ -66,6 +68,8 @@ function Telas() {
   else switch (tela) {
     case "dashboard": pagina = <Dashboard />; break;
     case "atendimento": pagina = <Atendimento />; break;
+    case "exclusoes": pagina = <Exclusoes />; break;
+    case "fechamento": pagina = <Fechamento />; break;
     case "mapa": pagina = <Mapa />; break;
     case "chamados": pagina = p1 && p1 !== "novo" ? <ChamadoDetalhe id={p1} /> : <Chamados />; break;
     case "cadastros": pagina = <Cadastros tipo={p1} id={p2} />; break;

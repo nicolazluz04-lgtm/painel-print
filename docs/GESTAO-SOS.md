@@ -39,11 +39,13 @@ Navegador (computador ou celular)
 |---|---|---|
 | Supervisor | tudo | tudo: editar e **excluir**, definir usuários, perfis e senhas |
 | Administrador (`adm`) | tudo | o mesmo que o supervisor |
-| Atendente técnico | tudo | editar tudo (chamados de qualquer atendente, linha do tempo, custos, cadastros, configurações); **não exclui** nem define acessos |
+| Atendente técnico | tudo | editar tudo (chamados de qualquer atendente, linha do tempo, custos, cadastros, configurações); **não exclui** nem define acessos — pode **pedir a exclusão** de uma O.S. ou de um cadastro |
+| Gerente | dashboard, atendimento, mapa, chamados e Modo TV | **só acompanha**: nenhum botão de alteração (nem report, observação ou abertura de O.S.) |
 | Filial | chamados e veículos da própria filial | abrir chamado da própria filial, observação administrativa, report no card |
 
-Excluir é só do supervisor e do administrador. Linha do tempo, auditoria, reportes e chamados nunca são apagados por ninguém (o chamado é cancelado pela linha do tempo).
-A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS de `101_sos_schema.sql`, `103_sos_financeiro.sql` e `108_sos_permissoes_gerais.sql` (banco).
+Excluir é só do supervisor e do administrador. O atendente pede em **Solicitar exclusão** (na O.S. ou no cadastro, com motivo); o pedido aparece em **Pedidos de exclusão** (com selo no menu), onde o gestor **aprova** (exclui de vez) ou **recusa** (com motivo, que quem pediu vê). O gestor também pode **Excluir O.S.** direto, sempre com motivo.
+A exclusão de uma O.S. (função `sos_excluir_chamado`) apaga a O.S., a linha do tempo, anexos, custos, posições e notificações dela, mantém os reportes da placa sem o vínculo e grava na auditoria uma cópia completa (com a linha do tempo) e o motivo. Fora disso, linha do tempo, auditoria e reportes continuam imutáveis.
+A regra está em `sos-app/src/domain/permissoes.ts` (tela) e nas políticas RLS de `101_sos_schema.sql`, `103_sos_financeiro.sql`, `108_sos_permissoes_gerais.sql` e `112_sos_gerente_exclusao.sql` (banco).
 
 ## Acesso: um usuário para cada pessoa
 
@@ -225,3 +227,9 @@ Clicar num número do Dashboard abre o Atendimento já filtrado.
   (Agora, Fila por etapa, Equipe, Indicadores das últimas 24 h, Mapa). Setas trocam, espaço pausa, Esc volta ao Atendimento.
 - **Equipe agora** (Atendimento): cada atendente como Disponível, Em deslocamento, Em atendimento ou Aguardando peça, com a placa e o local
   do chamado atual. Calculado das etapas dos chamados; não usa GPS do celular.
+
+## Recorrência, mensagens por etapa e relatório de fechamento
+
+- **Recorrência** (`domain/recorrencia.ts`): para cada placa o painel olha os chamados de 30 e 90 dias. Marca **alta** quando o carro voltou até 7 dias depois de liberado (possível retrabalho), teve 3+ chamados em 30 dias ou repetiu o mesmo defeito 3+ vezes; **média** com 2 chamados em 30 dias ou o mesmo defeito 2 vezes. Aparece no card (🔁), na abertura da O.S., no chamado (com "O que fazer") e em Sugestões automáticas.
+- **Mensagens por etapa** (`domain/mensagens.ts`): cada mudança (aberto, responsável, a caminho, mecânico chegou, diagnóstico, reparo, aguardando peça, liberado, encerrado, cancelado) gera um texto pronto. Ficam na aba "Mensagens por etapa" das Sugestões (últimas 24 h) e no botão 📋 Mensagem de cada item da linha do tempo. Nada é enviado sozinho: copiar ou abrir o WhatsApp.
+- **Relatório de fechamento** (supervisor e administrador): período (atalhos Hoje, 7 dias, Este mês, Mês passado), filial, atendente, ocorrência e placa. Mostra totais, tempo por trecho contra o prazo, tabelas por filial/atendente/ocorrência, carros recorrentes e a lista de chamados, com **sugestões do que fazer** calculadas por regras sobre os dados (`lib/fechamento.ts`, nada sai do sistema). Botões Copiar resumo e Imprimir/PDF.

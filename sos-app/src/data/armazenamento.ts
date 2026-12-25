@@ -18,6 +18,8 @@ export interface Armazenamento {
   abrirChamado(c: NovoChamado): Promise<Chamado>;
   /** Grava o registro na linha do tempo e aplica o efeito no chamado, numa operação só. */
   registrarAtualizacao(chamadoId: string, a: NovaAtualizacao): Promise<{ atualizacaoId: string }>;
+  /** Exclui a O.S. e o que depende dela (linha do tempo, anexos, custos, posições). Só supervisor/administrador; fica na auditoria. */
+  excluirChamado(id: string, motivo: string): Promise<void>;
   enviarArquivo(file: File): Promise<string>;
   urlArquivo(caminho: string): Promise<string>;
   /** Avisa quando outro usuário muda os dados (tempo real). Devolve a função que cancela. */

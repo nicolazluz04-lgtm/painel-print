@@ -3,6 +3,7 @@ import { chamadoAberto, formatarPlaca } from "../domain/regras";
 import { podeAtribuir, podeVerTela } from "../domain/permissoes";
 import { farol, fmtH, gerarSugestoes, metasDe, temposOperacao, type Farol, type Sugestao } from "../lib/kpis";
 import { irParaAtendimento } from "./Atendimento";
+import { ListaMensagens, mensagensRecentes } from "../components/Mensagens";
 import { calcularIndicadores } from "../lib/indicadores";
 import { mediaMovel, resumirPainel, variacao } from "../lib/painel";
 import { BarraEtapas, BarrasH, LinhaMedia } from "../components/graficos";
@@ -66,6 +67,8 @@ export function Dashboard() {
   }), [agora, dias, metas, dados, doFiltro, antes, ativos, ind, tempos, res, eu]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [aplicando, setAplicando] = useState("");
+  const [abaSug, setAbaSug] = useState<"acoes" | "mensagens">("acoes");
+  const mensagens = useMemo(() => mensagensRecentes(dados, base.map((v) => v.c), agora.getTime()), [dados, base, agora]);
   async function executar(s: Sugestao) {
     const a = s.acao; if (!a) return;
     if (a.tipo === "atendimento") return irParaAtendimento({ ...a.filtro, filial: f.filial });
@@ -176,7 +179,12 @@ export function Dashboard() {
           </div>
         </div>
         <aside className="pn-sugestoes" aria-label="Sugestões automáticas">
-          <div className="secao-topo"><h2>Sugestões automáticas</h2><small>{sugestoes.filter((x) => x.nivel !== "ok").length} ação(ões)</small></div>
+          <div className="secao-topo"><h2>Sugestões automáticas</h2></div>
+          <div className="sug-abas" role="tablist" aria-label="Tipo de sugestão">
+            <button role="tab" aria-selected={abaSug === "acoes"} className={abaSug === "acoes" ? "ativo" : ""} onClick={() => setAbaSug("acoes")}>Ações <b>{sugestoes.filter((x) => x.nivel !== "ok").length}</b></button>
+            <button role="tab" aria-selected={abaSug === "mensagens"} className={abaSug === "mensagens" ? "ativo" : ""} onClick={() => setAbaSug("mensagens")}>Mensagens por etapa <b>{mensagens.length}</b></button>
+          </div>
+          {abaSug === "mensagens" ? <ListaMensagens itens={mensagens} /> : <>
           <ul>
             {sugestoes.map((s) => (
               <li key={s.id} className={`sug sug-${s.nivel}`}>
@@ -186,6 +194,7 @@ export function Dashboard() {
             ))}
           </ul>
           {podeVerTela(eu, "configuracoes") && <a href="#/configuracoes" className="btn btn-link">Ajustar metas e automações →</a>}
+          </>}
         </aside>
       </section>
 

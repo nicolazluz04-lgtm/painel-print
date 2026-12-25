@@ -2,7 +2,8 @@
 import { useMemo, useState } from "react";
 import { Bolinha, Campo, Confirmar, Modal, SeloDemo, Vazio } from "../components/ui";
 import { DESENHOS_DISPONIVEIS, VehicleIcon } from "../components/VehicleIcon";
-import { NOME_PERFIL, podeEditarCadastros, podeExcluir } from "../domain/permissoes";
+import { NOME_PERFIL, podeEditarCadastros, podeExcluir, podeSolicitarExclusao } from "../domain/permissoes";
+import { ModalPedirExclusao } from "../components/PedidoExclusao";
 import { formatarPlaca, normalizarPlaca, placaValida } from "../domain/regras";
 import type { Colecao, Dados, Desenho } from "../domain/tipos";
 import { useSOS } from "../data/store";
@@ -143,6 +144,7 @@ function FormCadastro({ def, inicial, aoFechar }: { def: Def; inicial: Partial<L
   });
   const [erro, setErro] = useState("");
   const [excluir, setExcluir] = useState(false);
+  const [pedir, setPedir] = useState(false);
   const [senha, setSenha] = useState("");
 
   async function salvar() {
@@ -166,6 +168,7 @@ function FormCadastro({ def, inicial, aoFechar }: { def: Def; inicial: Partial<L
     <Modal titulo={`${novo ? "Novo" : "Editar"} ${def.singular}`} aoFechar={aoFechar}
       rodape={<>
         {!novo && podeExcluir(eu) && <button className="btn btn-perigo-sec" onClick={() => setExcluir(true)}>Excluir</button>}
+        {!novo && podeSolicitarExclusao(eu) && def.col !== "usuarios" && <button className="btn btn-perigo-sec" onClick={() => setPedir(true)}>Solicitar exclusão</button>}
         <span className="espaco" />
         <button className="btn btn-sec" onClick={aoFechar}>Cancelar</button><button className="btn btn-pri" onClick={salvar}>Salvar</button>
       </>}>
@@ -207,6 +210,7 @@ function FormCadastro({ def, inicial, aoFechar }: { def: Def; inicial: Partial<L
         </div>
       )}
       {erro && <p className="erro-texto" role="alert">{erro}</p>}
+      {pedir && <ModalPedirExclusao alvo={{ tipo: def.col, id: r.id, nome: `${def.singular[0].toUpperCase()}${def.singular.slice(1)}: ${String(r.nome ?? r.placa ?? r.id)}` }} aoFechar={() => setPedir(false)} />}
       {excluir && <Confirmar texto={`Excluir este ${def.singular}? A exclusão fica registrada na auditoria. Registros em uso (por chamados, veículos etc.) não podem ser excluídos — desative-os.`}
         aoFechar={() => setExcluir(false)} aoConfirmar={async () => { try { await excluirCadastro(def.col, r.id); avisar("ok", "Excluído."); aoFechar(); } catch (e) { setErro((e as Error).message); } }} />}
     </Modal>

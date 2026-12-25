@@ -10,7 +10,7 @@ import { textoDefeito } from "../domain/defeitos";
 import { FiguraVeiculo } from "./VehicleIcon";
 import { dataHoraCurta, km } from "../lib/formato";
 import { faseDoCard, FASES_CARD, formatarPlaca } from "../domain/regras";
-import { podeAtualizarChamado } from "../domain/permissoes";
+import { podeAtualizarChamado, somenteLeitura } from "../domain/permissoes";
 import { Modal } from "./ui";
 import { useState } from "react";
 import { useSOS } from "../data/store";
@@ -59,6 +59,7 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
           <span className="cv-sla-tempo">{formatarDuracao(Math.round(crono.min))} <small>/ {formatarDuracao(crono.prazo)}</small></span>
         </div>
       )}
+      {v.rec && <div className={`cv-rec rec-${v.rec.nivel}`} title={`${v.rec.resumo}. ${v.rec.recomendacao}`} data-recorrencia={v.rec.nivel}>🔁 {v.rec.retornoDias != null ? "Retrabalho? " : "Recorrente · "}{v.rec.motivos[0]}</div>}
       {v.pedido && <div className="cv-peca" title={`Desde ${dataHoraCurta(v.pedido.desde)} · ${v.pedido.quem}`}>⏸ {MARCA_PECA}: {v.pedido.texto}</div>}
       <div className="cv-relogio">
         <span className="cv-rot">{mon.nivel === "liberado" ? "Situação" : mon.emEsperaJustificada ? "Em espera justificada" : "Sem atualização"}</span>
@@ -94,10 +95,10 @@ export function CardVeiculo({ v, aoAbrir }: { v: ChamadoVisao; aoAbrir: (id: str
         })}
       </div>
       <div className="cv-acoes">
-        <button type="button" className="cv-btn-reporte" onClick={(e) => { e.stopPropagation(); setReportando(true); }}
+        {!somenteLeitura(eu) && <button type="button" className="cv-btn-reporte" onClick={(e) => { e.stopPropagation(); setReportando(true); }}
           title="Escrever sobre o andamento deste carro" aria-label={`Report da placa ${c.placa}`}>
           ✎ Report{qtdReportes > 0 && <span className="cv-qtd">{qtdReportes}</span>}
-        </button>
+        </button>}
         <button type="button" className="cv-btn-acao cv-btn-whats" onClick={(e) => { e.stopPropagation(); setJanela("whats"); }} title="Mensagem pronta com o status para o WhatsApp">📋 WhatsApp</button>
         {podeMudar && atual >= 1 && atual <= 3 && (c.etapa === "aguardando"
           ? <button type="button" className="cv-btn-acao cv-btn-peca retomar" onClick={(e) => { e.stopPropagation(); setJanela("peca"); }} title="A peça ou o terceiro chegou: retomar o reparo">▶ Peça chegou</button>

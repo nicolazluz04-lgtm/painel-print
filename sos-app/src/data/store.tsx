@@ -5,7 +5,7 @@ import * as P from "../domain/permissoes";
 import { formatarPlaca, mensagemEvento, nomeEtapa, normalizarPlaca, type NovaAtualizacao } from "../domain/regras";
 import { liberacaoSemPagamento } from "../domain/liberacao";
 import { atendenteMenosCarregado } from "../lib/kpis";
-import type { Anexo, Chamado, Colecao, Config, Custo, Dados, EventoNotificacao, Notificacao, Posicao, Reporte, Usuario } from "../domain/tipos";
+import type { Anexo, Chamado, Colecao, Config, Custo, Dados, EventoNotificacao, Notificacao, Posicao, Reporte, SolicitacaoExclusao, Usuario } from "../domain/tipos";
 import { ErroPermissao, type Armazenamento, type NovoChamado } from "./armazenamento";
 
 export interface Aviso { id: number; tipo: "ok" | "erro" | "info"; texto: string; }
@@ -29,6 +29,12 @@ interface Ctx {
   registrarPosicao(chamado: Chamado, lat: number, lng: number, fonte: Posicao["fonte"]): Promise<void>;
   salvarCadastro<T extends { id: string }>(col: Colecao, row: Partial<T> & { id?: string }): Promise<void>;
   excluirCadastro(col: Colecao, id: string): Promise<void>;
+  /** O.S.: só supervisor/administrador. */
+  excluirChamado(c: Chamado, motivo: string): Promise<void>;
+  /** Atendente pede a exclusão de uma O.S. ou cadastro, com o motivo. */
+  solicitarExclusao(alvo: { tipo: string; id: string; nome: string }, motivo: string): Promise<void>;
+  /** Supervisor/administrador aprova (exclui de fato) ou recusa o pedido. */
+  decidirExclusao(s: SolicitacaoExclusao, aprovar: boolean, resposta: string): Promise<void>;
   salvarConfig(cfg: Config): Promise<void>;
   sair(): Promise<void>;
 }
@@ -151,6 +157,7 @@ export function ProvedorSOS({ arm, dadosIniciais, aoSair, children }: { arm: Arm
       await recarregar();
     },
     async reportar(r, arquivos) {
+      if (P.somenteLeitura(eu)) throw new ErroPermissao();
       const novo = await arm.inserir<Reporte>("reportes", { ...r, placa: normalizarPlaca(r.placa), usuario_id: eu.id, usuario_nome: eu.nome, criado_em: new Date().toISOString() });
       if (arquivos.length) await enviarAnexos(arquivos, { reporte_id: novo.id, chamado_id: r.chamado_id });
       await recarregar();
@@ -170,6 +177,36 @@ export function ProvedorSOS({ arm, dadosIniciais, aoSair, children }: { arm: Arm
     async excluirCadastro(col, id) {
       if (!P.podeExcluir(eu) || !CADASTROS.includes(col)) throw new ErroPermissao();
       await arm.remover(col, id);
+      await recarregar();
+    },
+    async excluirChamado(c, motivo) {
+      if (!P.podeExcluir(eu)) throw new ErroPermissao("Só o supervisor e o administrador excluem O.S.");
+      if (!motivo.trim()) throw new Error("Informe o motivo da exclusão.");
+      await arm.excluirChamado(c.id, motivo.trim());
+      await recarregar();
+    },
+    async solicitarExclusao(alvo, motivo) {
+      if (!P.podeSolicitarExclusao(eu)) throw new ErroPermissao();
+      if (!motivo.trim()) throw new Error("Informe o motivo do pedido de exclusão.");
+      if (dados.solicitacoes.some((x) => x.alvo_id === alvo.id && x.status === "pendente")) throw new Error("Já existe um pedido de exclusão pendente para este item.");
+      await arm.inserir<SolicitacaoExclusao>("solicitacoes", { alvo_tipo: alvo.tipo, alvo_id: alvo.id, alvo_nome: alvo.nome, motivo: motivo.trim(),
+        solicitado_por: eu.id, solicitado_nome: eu.nome, criado_em: new Date().toISOString(), status: "pendente", decidido_por: null, decidido_nome: "", decidido_em: null, resposta: "" });
+      await recarregar();
+    },
+    async decidirExclusao(sol, aprovar, resposta) {
+      if (!P.podeExcluir(eu)) throw new ErroPermissao();
+      if (sol.status !== "pendente") throw new Error("Este pedido já foi decidido.");
+      if (!aprovar && !resposta.trim()) throw new Error("Diga por que o pedido foi recusado.");
+      if (aprovar) {
+        const motivo = `Pedido de ${sol.solicitado_nome}: ${sol.motivo}${resposta.trim() ? ` · ${resposta.trim()}` : ""}`;
+        if (sol.alvo_tipo === "chamado") {
+          if (dados.chamados.some((x) => x.id === sol.alvo_id)) await arm.excluirChamado(sol.alvo_id, motivo);
+        } else if (CADASTROS.includes(sol.alvo_tipo as Colecao)) {
+          if ((dados[sol.alvo_tipo as Colecao] as { id: string }[]).some((x) => x.id === sol.alvo_id)) await arm.remover(sol.alvo_tipo as Colecao, sol.alvo_id);
+        } else throw new Error("Tipo de item desconhecido.");
+      }
+      await arm.atualizar<SolicitacaoExclusao>("solicitacoes", sol.id, { status: aprovar ? "aprovada" : "recusada", decidido_por: eu.id, decidido_nome: eu.nome,
+        decidido_em: new Date().toISOString(), resposta: resposta.trim() });
       await recarregar();
     },
     async salvarConfig(cfg) {

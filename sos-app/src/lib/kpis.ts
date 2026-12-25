@@ -2,6 +2,8 @@
 // Funções puras: recebem os chamados já filtrados pela permissão de quem vê (e pelos filtros da tela).
 import { ordemEtapa } from "../domain/regras";
 import type { Atualizacao, Chamado, Config, Dados, Usuario } from "../domain/tipos";
+import { placasRecorrentes } from "../domain/recorrencia";
+import { formatarPlaca } from "../domain/regras";
 import type { Indicadores } from "./indicadores";
 import type { ResumoPainel } from "./painel";
 
@@ -134,13 +136,11 @@ export function gerarSugestoes(e: EntradaSugestoes): Sugestao[] {
   if (t.respostaMin != null && t.respostaMin > e.metas.resposta_min) out.push({ id: "resposta", nivel: "media", titulo: "Resposta lenta",
     texto: `A equipe leva ${Math.round(t.respostaMin)} min para acionar/atribuir (meta ${e.metas.resposta_min} min).${e.podeConfigurar ? " Ligue a distribuição automática em Configurações." : ""}` });
 
-  // Placas com 3+ chamados em 30 dias → preventiva.
-  const em30 = e.chamados.filter((c) => c.etapa !== "cancelado" && agora - Date.parse(c.aberto_em) <= 30 * 86_400_000);
-  const porPlaca = new Map<string, number>();
-  for (const c of em30) porPlaca.set(c.placa, (porPlaca.get(c.placa) ?? 0) + 1);
-  const reinc = [...porPlaca].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]);
-  for (const [placa, n] of reinc.slice(0, 2)) out.push({ id: `prev-${placa}`, nivel: "media", titulo: `${placa}: ${n} chamados em 30 dias`,
-    texto: "Programar inspeção preventiva antes da próxima quebra.", acao: { tipo: "placa", placa, rotulo: "Filtrar placa" } });
+  // Recorrência do mesmo carro (análise automática: retrabalho, frequência e mesmo defeito).
+  for (const r of placasRecorrentes(e.chamados, e.tiposOcorrencia, agora).slice(0, 4)) out.push({
+    id: `rec-${r.placa}`, nivel: r.nivel === "alta" ? "alta" : "media",
+    titulo: `🔁 ${formatarPlaca(r.placa)} recorrente${r.retornoDias != null ? " · possível retrabalho" : ""}`,
+    texto: `${r.resumo.replace(/^./, (m) => m.toUpperCase())}. ${r.recomendacao}`, acao: { tipo: "placa", placa: r.placa, rotulo: "Ver a placa" } });
 
   const pior = e.ind.dispFilial[0];
   if (pior && pior.valor * 100 < e.metas.disponibilidade_pct) out.push({ id: "filial", nivel: "media", titulo: `Disponibilidade baixa em ${pior.nome}`,

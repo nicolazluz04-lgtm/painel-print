@@ -38,14 +38,14 @@ export function Login({ aoEntrar }: { aoEntrar: (u: Usuario, modo: "demo" | "sup
         </div>
         {modoDemo && <p className="login-selo-demo">MODO DEMONSTRAÇÃO · dados fictícios, só neste navegador</p>}
         <form onSubmit={entrar} className="login-form">
-          <label className="campo"><span className="campo-rotulo">Usuário</span>
-            <input name="usuario" autoComplete="username" autoCapitalize="none" spellCheck={false} required placeholder="seu.usuario" value={usuario} onChange={(e) => setUsuario(e.target.value)} /></label>
+          <label className="campo"><span className="campo-rotulo">Usuário ou e-mail</span>
+            <input name="usuario" autoComplete="username" autoCapitalize="none" spellCheck={false} required placeholder="nome@transprint.com.br" value={usuario} onChange={(e) => setUsuario(e.target.value)} /></label>
           <label className="campo"><span className="campo-rotulo">Senha</span>
             <input name="senha" type={ver ? "text" : "password"} autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} /></label>
           <label className="check"><input type="checkbox" checked={ver} onChange={(e) => setVer(e.target.checked)} /> Mostrar senha</label>
           {erro && <p className="erro-texto" role="alert">{erro}</p>}
           <button className="btn btn-pri largo login-entrar" disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</button>
-          <p className="login-dica">Cada pessoa tem o próprio usuário e senha, criados pelo supervisor em Cadastros › Usuários. Esqueceu a senha? Peça ao supervisor uma nova.</p>
+          <p className="login-dica">Entre com o seu e-mail @transprint.com.br (ou o usuário) e a senha. No primeiro acesso o sistema pede para você criar a sua senha. Esqueceu? Peça ao supervisor uma nova.</p>
         </form>
         {!real && !modoDemo && <p className="aviso-config">O banco de dados ainda não foi configurado neste endereço.</p>}
         {real && demoPermitido && (

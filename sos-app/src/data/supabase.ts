@@ -60,6 +60,29 @@ export async function perfilDaSessao(): Promise<Usuario> {
   return r.data as Usuario;
 }
 
+/** Senha inicial ou redefinida pelo supervisor: a pessoa precisa criar a própria antes de usar o sistema. */
+export async function precisaTrocarSenha(): Promise<boolean> {
+  const s = (await sb().auth.getSession()).data.session;
+  return s?.user.user_metadata?.trocar_senha === true;
+}
+
+export const SENHA_INICIAL_PADRAO = "Print@123";
+export function validarNovaSenha(nova: string, confirma: string): string {
+  if (nova.length < 8) return "A senha precisa ter pelo menos 8 caracteres.";
+  if (!/[A-Za-z]/.test(nova) || !/\d/.test(nova)) return "Use letras e números na senha.";
+  if (nova.toLowerCase() === SENHA_INICIAL_PADRAO.toLowerCase()) return "Escolha uma senha diferente da senha inicial.";
+  if (nova !== confirma) return "As duas senhas não são iguais.";
+  return "";
+}
+
+/** Troca a senha de quem está logado e tira a obrigação de troca. */
+export async function trocarMinhaSenha(nova: string) {
+  const r = await sb().auth.updateUser({ password: nova, data: { trocar_senha: false } });
+  if (r.error) throw new Error(/different from the old/i.test(r.error.message) ? "A nova senha precisa ser diferente da atual." : r.error.message);
+}
+
+export async function sairSupabase() { await sb().auth.signOut(); }
+
 export async function sessaoExistente(): Promise<Usuario | null> {
   if (!supabaseConfigurado()) return null;
   const s = (await sb().auth.getSession()).data.session;

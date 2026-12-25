@@ -4,7 +4,8 @@ import type { Dados, Usuario } from "./domain/tipos";
 import type { Armazenamento } from "./data/armazenamento";
 import { criarDemo, lerDemo } from "./data/demo";
 import { ProvedorSOS, useSOS } from "./data/store";
-import { criarSupabase, sessaoExistente } from "./data/supabase";
+import { criarSupabase, precisaTrocarSenha, sairSupabase, sessaoExistente } from "./data/supabase";
+import { TrocarSenha } from "./pages/TrocarSenha";
 import { Layout } from "./components/Layout";
 import { useRota } from "./lib/rota";
 import { Login } from "./pages/Login";
@@ -29,9 +30,12 @@ export function App() {
   const [dados, setDados] = useState<Dados | null>(null);
   const [iniciando, setIniciando] = useState(true);
   const [erro, setErro] = useState("");
+  const [trocar, setTrocar] = useState<Usuario | null>(null);
 
   async function iniciar(u: Usuario, modo: "demo" | "supabase") {
     try {
+      if (modo === "supabase" && await precisaTrocarSenha()) { setTrocar(u); return; }
+      setTrocar(null);
       const a = modo === "demo" ? criarDemo(u) : criarSupabase(u);
       if (modo === "demo") sessionStorage.setItem(CHAVE_DEMO, u.id);
       setDados(await a.carregar());
@@ -50,6 +54,7 @@ export function App() {
   }, []);
 
   if (iniciando) return <div className="carregando">Carregando…</div>;
+  if (trocar) return <TrocarSenha usuario={trocar} aoConcluir={() => iniciar(trocar, "supabase")} aoSair={async () => { await sairSupabase(); setTrocar(null); }} />;
   if (!arm || !dados) return <>{erro && <p className="erro-global">{erro}</p>}<Login aoEntrar={iniciar} /></>;
   return (
     <ProvedorSOS arm={arm} dadosIniciais={dados} aoSair={() => { sessionStorage.removeItem(CHAVE_DEMO); setArm(null); setDados(null); location.hash = ""; }}>
